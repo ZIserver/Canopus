@@ -40,6 +40,7 @@ static int l2_native_timer_start(uintptr_t loop_addr, void *timer,
     typedef int (*start_fn)(void *, void (*)(void *), uint64_t, uint64_t);
     void *loop = *(void *volatile *)loop_addr;
     int err;
+    if (loop == 0) return -1;
     if (!*initialized) {
         err = ((init_fn)(uintptr_t)L2_PROBE_OWNER_TIMER_INIT)(loop, timer);
         if (err != 0) return err;
