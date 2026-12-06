@@ -300,6 +300,31 @@ struct module_launcher_entry {
 };
 
 static struct module_launcher_entry *module_launchers[CANOPUS_LAUNCHER_ENTRIES];
+#elif !defined(CANOPUS_MGR_APPINFO_190)
+/* Band 9 (n66) launcher entries. The n66 app_install links the descriptor
+ * pointer itself into the registry instead of copying it (0x0c45967e..0x0c45968c),
+ * so the whole entry must stay heap-resident for the lifetime of the app; a
+ * stack descriptor would be published and then dangle. See
+ * targets/xiaomi-band-9-3.1.35/evidence/EVID-BAND9-N66-LAUNCHER-001.json. */
+enum module_launcher_state {
+    MODULE_LAUNCHER_QUEUED,
+    MODULE_LAUNCHER_INSTALLED,
+    MODULE_LAUNCHER_READY,
+    MODULE_LAUNCHER_FAILED,
+};
+
+struct module_launcher_entry {
+    struct firmware_app_descriptor app;
+    struct firmware_page_descriptor pages[CANOPUS_UI_ENTRY_PAGES_MAX];
+    uint32_t page_count;
+    char package[sizeof("com.canopus.module.") + CANOPUS_INSTALL_MODULE_ID_SIZE];
+    char label[CANOPUS_LAUNCHER_LABEL_MAX];
+    char icon[CANOPUS_LAUNCHER_ICON_MAX];
+    uint32_t slot;
+    enum module_launcher_state state;
+};
+
+static struct module_launcher_entry *module_launchers[CANOPUS_LAUNCHER_ENTRIES];
 #endif
 
 struct canopus_target_ui_binding {
@@ -3336,7 +3361,7 @@ int canopus_manager_target_module_page_route(uint32_t slot, uint32_t route)
 #endif
 }
 
-#ifdef CANOPUS_MGR_APPINFO_1028
+#if defined(CANOPUS_MGR_APPINFO_1028) || !defined(CANOPUS_MGR_APPINFO_190)
 #define MODULE_LAUNCHER_LABEL(n) \
     static const char *module_launcher_label_##n(void) { return module_launchers[n]->label; }
 MODULE_LAUNCHER_LABEL(0)
@@ -3368,7 +3393,12 @@ static void launcher_copy(char *to, uint32_t capacity, const char *from)
     }
     to[i] = '\0';
 }
+#endif
 
+/* The show_app interception below is o66-only: it patches FW_APP_SHOW_SLOT and,
+ * when present, the activity dispatch table. Band 9 (n66) has neither, so there
+ * is nothing to intercept and the n66 launcher_step never calls it. */
+#ifdef CANOPUS_MGR_APPINFO_1028
 /* 3.1.28 navigator calls show_app through this RAM dispatch slot. The
  * stock handler treats every app ID > 0x5c as a QuickApp while a QuickApp
  * controller exists. Managed native pages use page_goto directly. */
@@ -3425,7 +3455,9 @@ static int module_dispatch_install(void)
     __atomic_store_n(slot, module_show_app, __ATOMIC_RELEASE);
     return 0;
 }
+#endif
 
+/* Needed by both launcher ABIs; the o66 block above no longer defines it. */
 static int module_launcher_failed(struct module_launcher_entry *entry, int rc)
 {
     entry->state = MODULE_LAUNCHER_FAILED;
@@ -3433,7 +3465,6 @@ static int module_launcher_failed(struct module_launcher_entry *entry, int rc)
         CANOPUS_SUP_NATIVE_APP_FAILED;
     return rc;
 }
-#endif
 
 int canopus_manager_target_app_publish(uint32_t slot,
                                        const struct canopus_app_entry_v1 *definition)
@@ -3470,6 +3501,52 @@ int canopus_manager_target_app_publish(uint32_t slot,
     entry->app.launcher_metadata_callback = module_launcher_labels[i];
     entry->app.hidden_flags = 0x02u;
     entry->page_count = ui.page_count ? ui.page_count : 1u;
+    for (uint32_t route = 0u; route < entry->page_count; ++route)
+        target_descriptor_init(&entry->pages[route], page_name_module_ui, (uint16_t)route, entry->app.app_id);
+    entry->slot = slot;
+    entry->state = MODULE_LAUNCHER_QUEUED;
+    module_launchers[i] = entry;
+    return 0;
+#elif !defined(CANOPUS_MGR_APPINFO_190)
+    /* Band 9 (n66). Same queueing shape as the o66 path, but the entry is
+     * heap-resident because n66's app_install links the descriptor pointer into
+     * the registry instead of copying it. hidden_flags bit 1 shows the entry in
+     * the app list (launcher_load_app_info reads +0x28); bit 0 must stay clear.
+     * The metadata callback is at +0x14 on n66, not +0x1c. */
+    static const char prefix[] = "com.canopus.module.";
+    struct canopus_supervisor_v1 *sup = canopus_supervisor_get();
+    struct canopus_ui_entry_v1 ui;
+    struct module_launcher_entry *entry;
+    uint32_t i;
+
+    if (slot >= CANOPUS_SUP_MODULE_SLOTS || sup->modules[slot].native_app_id == 0u)
+        return CANOPUS_SVC_ERR_ARGUMENT;
+    if (definition->page_count != 0u ||
+        canopus_supervisor_ui_entry(sup, slot, &ui) != 0)
+        return CANOPUS_SVC_ERR_UNSUPPORTED;
+
+    for (i = 0u; i < CANOPUS_LAUNCHER_ENTRIES && module_launchers[i] != NULL; i++) {}
+    if (i == CANOPUS_LAUNCHER_ENTRIES || sup->platform->heap_alloc == NULL)
+        return CANOPUS_SVC_ERR_NOMEM;
+    entry = sup->platform->heap_alloc(sup->platform_cookie, sizeof(*entry));
+    if (entry == NULL) return CANOPUS_SVC_ERR_NOMEM;
+    canopus_memset(entry, 0, sizeof(*entry));
+    canopus_memcpy(entry->package, prefix, sizeof(prefix) - 1u);
+    launcher_copy(entry->package + sizeof(prefix) - 1u,
+                  sizeof(entry->package) - sizeof(prefix) + 1u,
+                  (const char *)sup->modules[slot].module_id);
+    launcher_copy(entry->label, sizeof(entry->label), definition->label);
+    if (definition->icon != NULL)
+        launcher_copy(entry->icon, sizeof(entry->icon), definition->icon);
+    entry->app.package_name = entry->package;
+    /* launcher_load_app_info returns 0 when launcher_icon_resource is NULL, so
+     * fall back to the Manager's own icon resource. */
+    entry->app.launcher_icon_resource = entry->icon[0] != '\0' ? entry->icon : launcher_icon;
+    entry->app.app_id = sup->modules[slot].native_app_id;
+    entry->app.launcher_metadata_callback = module_launcher_labels[i];
+    entry->app.hidden_flags = 0x02u;
+    entry->page_count = ui.page_count ? ui.page_count : 1u;
+    if (entry->page_count > CANOPUS_UI_ENTRY_PAGES_MAX) return CANOPUS_SVC_ERR_NOMEM;
     for (uint32_t route = 0u; route < entry->page_count; ++route)
         target_descriptor_init(&entry->pages[route], page_name_module_ui, (uint16_t)route, entry->app.app_id);
     entry->slot = slot;
@@ -3518,6 +3595,49 @@ int canopus_manager_target_launcher_step(void)
         if (canopus_manager_target_record.identity_result != 0)
             return module_launcher_failed(entry, CANOPUS_SVC_ERR_STATE);
         if (module_dispatch_install() != 0)
+            return module_launcher_failed(entry, CANOPUS_SVC_ERR_STATE);
+        rc = target_launcher_publish(target_app_lookup(entry->app.app_id));
+        if (rc == -103) return 1; /* wait for the launcher to open */
+        if (rc < 0) return module_launcher_failed(entry, CANOPUS_SVC_ERR_IO);
+        entry->state = MODULE_LAUNCHER_READY;
+        canopus_supervisor_get()->modules[entry->slot].native_app_status =
+            CANOPUS_SUP_NATIVE_APP_READY;
+        return 1;
+    }
+#elif !defined(CANOPUS_MGR_APPINFO_190)
+    /* Band 9 (n66). The same two turns, minus module_dispatch_install: FW_APP_SHOW
+     * and its RAM dispatch slot are o66-only and Band 9 has no equivalent, so
+     * there is no show_app interception to install. This is the shape the Manager
+     * itself uses on n66 (canopus_manager_native_install): app_install, confirm
+     * through app_lookup, then target_launcher_publish. */
+    typedef int (*install_fn)(const struct firmware_app_descriptor *,
+                              struct firmware_page_descriptor *const *, uint32_t);
+    uint32_t i;
+
+    for (i = 0u; i < CANOPUS_LAUNCHER_ENTRIES; i++) {
+        struct module_launcher_entry *entry = module_launchers[i];
+        struct firmware_page_descriptor *pages[CANOPUS_UI_ENTRY_PAGES_MAX];
+        const struct firmware_app_descriptor *installed;
+        if (entry == NULL || entry->state != MODULE_LAUNCHER_QUEUED) continue;
+        if (canopus_manager_target_record.identity_result != 0)
+            return module_launcher_failed(entry, CANOPUS_SVC_ERR_STATE);
+        if (target_app_lookup(entry->app.app_id) != NULL)
+            return module_launcher_failed(entry, CANOPUS_SVC_ERR_EXIST);
+        for (uint32_t route = 0u; route < entry->page_count; ++route) pages[route] = &entry->pages[route];
+        (void)((install_fn)(uintptr_t)FW_APP_INSTALL)(&entry->app, pages, entry->page_count);
+        installed = target_app_lookup(entry->app.app_id);
+        if (installed == NULL || installed->package_name == NULL ||
+            strings_differ(installed->package_name, entry->package) != 0)
+            return module_launcher_failed(entry, CANOPUS_SVC_ERR_IO);
+        entry->state = MODULE_LAUNCHER_INSTALLED;
+        return 1;
+    }
+
+    for (i = 0u; i < CANOPUS_LAUNCHER_ENTRIES; i++) {
+        struct module_launcher_entry *entry = module_launchers[i];
+        int rc;
+        if (entry == NULL || entry->state != MODULE_LAUNCHER_INSTALLED) continue;
+        if (canopus_manager_target_record.identity_result != 0)
             return module_launcher_failed(entry, CANOPUS_SVC_ERR_STATE);
         rc = target_launcher_publish(target_app_lookup(entry->app.app_id));
         if (rc == -103) return 1; /* wait for the launcher to open */
