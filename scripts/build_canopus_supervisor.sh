@@ -80,6 +80,8 @@ case "$TARGET_ID" in
         TARGET_FLAGS="$TARGET_FLAGS -DCANOPUS_MGR_APPINFO_1028 -DCANOPUS_MGR_SCREEN_WIDTH=212" ;;
     xiaomi-band-9-3.1.32)
         TARGET_FLAGS="$TARGET_FLAGS -DCANOPUS_MGR_SCREEN_WIDTH=192 -DCANOPUS_MGR_TITLE_PLAIN -DCANOPUS_MGR_PAGE_ROOT_SLOT=0x2c -DCANOPUS_MGR_TEXT_FONT_PROP=0x57" ;;
+    xiaomi-band-9-3.1.35)
+        TARGET_FLAGS="$TARGET_FLAGS -DCANOPUS_MGR_SCREEN_WIDTH=192 -DCANOPUS_MGR_TITLE_PLAIN -DCANOPUS_MGR_PAGE_ROOT_SLOT=0x2c -DCANOPUS_MGR_TEXT_FONT_PROP=0x57" ;;
 esac
 
 INC="-I$OUT -I$ROOT/sdk/c -I$ROOT/runtime/lifecycle -I$ROOT/runtime/resources \
@@ -243,6 +245,8 @@ if [ "$TARGET_ID" = xiaomi-band-9-pro-3.1.190 ]; then
     # The v8 firmware generation reads an lv_img_header_t, not the v9 header.
     python3 "$ROOT/scripts/convert_manager_icon.py" "$MANAGER_ICON_SOURCE" "$PROD_FAMILY_STAGE/manager_icon.bin"
 elif [ "$TARGET_ID" = xiaomi-band-9-3.1.32 ]; then
+    python3 "$ROOT/scripts/convert_manager_icon.py" --rgb565 "$MANAGER_ICON_SOURCE" "$PROD_FAMILY_STAGE/manager_icon.bin"
+elif [ "$TARGET_ID" = xiaomi-band-9-3.1.35 ]; then
     python3 "$ROOT/scripts/convert_manager_icon.py" --rgb565 "$MANAGER_ICON_SOURCE" "$PROD_FAMILY_STAGE/manager_icon.bin"
 else
     cp "$MANAGER_ICON_SOURCE" "$PROD_FAMILY_STAGE/manager_icon.bin"

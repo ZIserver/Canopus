@@ -135,20 +135,61 @@ local function install()
             and u16(data, 4) > 0 and u16(data, 6) > 0
             and u16(data, 8) == u16(data, 4) * 4 and u16(data, 10) == 0
             and #data == 12 + u16(data, 6) * u16(data, 8), "Invalid icon: " .. name)
-        assets[#assets + 1] = {name, data}
+        -- Package resources belong to the module data root, not the shared
+        -- /data/canopus directory (Canopus docs: module-private files live
+        -- below /data/canopus/m.<id>/).
+        assets[#assets + 1] = {"m." .. CONFIG.token .. "/" .. name, data}
     end
     prepare_inbox(checkpoint)
+    -- Module-private data root for package resources.
+    -- NuttX mkdir has no -p: create each level, ignoring "already exists".
+    os.execute("mkdir /data/canopus")
+    os.execute("mkdir /data/canopus/m." .. CONFIG.token)
+    -- Generic package resources (any format): staged verbatim into the module
+    -- data root and only checked for presence/size.
+    local files = {}
+    for _, name in ipairs(CONFIG.files or {}) do
+        checkpoint("写入资源：" .. name)
+        local data = read_all(SCRIPT_PATH .. name)
+        check(type(data) == "string" and #data > 0, "Missing resource: " .. name)
+        files[#files + 1] = {"m." .. CONFIG.token .. "/" .. name, data, false}
+    end
+    -- Packed resource blob: the face only carries a fixed six slots, so all
+    -- package resources travel as one file and are split here.
+    local pak = read_all(SCRIPT_PATH .. "assets.pak")
+    if type(pak) == "string" and #pak > 0 then
+        local pos = 1
+        while pos + 5 <= #pak do
+            local nlen = string.unpack("<I2", pak, pos)
+            pos = pos + 2
+            if nlen == 0 or pos + nlen - 1 > #pak then break end
+            local name = pak:sub(pos, pos + nlen - 1)
+            pos = pos + nlen
+            local size = string.unpack("<I4", pak, pos)
+            pos = pos + 4
+            if pos + size - 1 > #pak then break end
+            files[#files + 1] = {"m." .. CONFIG.token .. "/" .. name, pak:sub(pos, pos + size - 1), false}
+            pos = pos + size
+        end
+    end
     local payloads = {
         {"inbox/" .. CONFIG.token .. ".cmi.next", receipt},
         {"inbox/" .. CONFIG.token .. ".ko.next", module},
     }
     for _, asset in ipairs(assets) do payloads[#payloads + 1] = asset end
+    for _, item in ipairs(files) do payloads[#payloads + 1] = item end
     for _, item in ipairs(payloads) do
         local path = "/data/canopus/" .. item[1]
         checkpoint("写入：" .. item[1])
-        write_file(path, item[2])
-        checkpoint("回读校验：" .. item[1])
-        check(read_all(path) == item[2], "Staged file verification failed")
+        if item[3] == false then
+            -- Package resources are best-effort: a filesystem that refuses the
+            -- module data root must not abort the module install itself.
+            pcall(write_file, path, item[2])
+        else
+            write_file(path, item[2])
+            checkpoint("回读校验：" .. item[1])
+            check(read_all(path) == item[2], "Staged file verification failed")
+        end
     end
     checkpoint("提交签名验证与安装请求")
     local payload = CONFIG.token .. "\0"

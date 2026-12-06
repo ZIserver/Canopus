@@ -9,7 +9,9 @@
 
 local lvgl = require("lvgl")
 
-local TARGET_ID = "xiaomi-band-9-3.1.32"
+local TARGET_ID = "xiaomi-band-9-3.1.35"
+-- Runtime token this build binds to (3.1.35 OTA still reports 3.1.32).
+local EXPECTED_VERSION = "3.1.35"
 -- Diagnostic only: set true in a test package to run without touch input.
 local AUTORUN = false
 local MANAGER_ICON_RESOURCE = SCRIPT_PATH .. "manager_icon.bin"
@@ -59,6 +61,16 @@ local function read_all(path, mode)
     local content = file:read("*a")
     file:close()
     return content
+end
+
+local function build_prop_value(key)
+    local content = read_all("/etc/build.prop", "r")
+    if type(content) ~= "string" then return nil end
+    for line in (content .. "\n"):gmatch("([^\n]*)\n") do
+        local k, v = line:gsub("\r$", ""):match("^([^=]+)=(.*)$")
+        if k == key then return v end
+    end
+    return nil
 end
 
 local function write_all(path, content)
@@ -879,6 +891,13 @@ end
 local run_button
 local function run_installer()
     clear_armed = false
+    local device_version = build_prop_value("ro.build.version")
+    if device_version and EXPECTED_VERSION ~= "" and device_version ~= EXPECTED_VERSION then
+        set_status("固件版本不匹配，已阻止 Run\n设备: " .. tostring(device_version)
+            .. "\n需要: " .. EXPECTED_VERSION
+            .. "\n这是另一份 AP，地址全部不适用。", '#ff9a9a')
+        return
+    end
     if profile.device_status == "DEVICE_REJECTED" then
         set_status("LOAD blocked: stage-0 candidate rejected\n"
             .. "Select a replacement candidate before testing.", '#ff9a9a')
@@ -904,6 +923,32 @@ local function run_installer()
     local valid, validation_error = verify_module_file(supervisor_resource)
     if not valid then
         set_status("LOAD failed: " .. tostring(validation_error), '#ff9a9a')
+        return
+    end
+    -- Upgrade path: an installed Supervisor is resident and must not be
+    -- re-executed, but the staged ELF on disk can be replaced. Write the new
+    -- binary over supervisor.elf (the running one is already in RAM), then
+    -- continue the normal step sequence; the new build takes effect after
+    -- the next reboot. Compare sizes first: a size mismatch is certain and
+    -- cheap; the SHA-256 comparison needs the framework helper and is not
+    -- available in Lua, so equal-size updates need Clear Env + reinstall.
+    -- Always rewrite the staged Supervisor when one is already installed. The
+    -- resident copy runs from memory, so replacing the file is safe and the
+    -- next boot picks it up; comparing sizes proved unreliable across builds.
+    if supervisor_present() then
+        local resource = read_all(supervisor_resource, "rb")
+        if type(resource) ~= "string" or #resource < 1000 then
+            set_status("Supervisor resource unreadable", '#ff9a9a')
+            return
+        end
+        if not write_all(SUPERVISOR_PATH, resource) then
+            set_status("Supervisor rewrite failed (file busy?)", '#ff9a9a')
+            return
+        end
+        local check = read_all(SUPERVISOR_PATH, "rb")
+        local written = type(check) == "string" and #check or 0
+        set_status("Supervisor rewritten (" .. tostring(written) ..
+            " bytes).\nReboot now; the new build starts on boot.", '#ffd166')
         return
     end
     if not supervisor_present() then

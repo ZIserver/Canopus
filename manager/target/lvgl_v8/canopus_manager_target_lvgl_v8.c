@@ -379,10 +379,10 @@ _Static_assert(sizeof(struct firmware_app_descriptor) == 44,
 #endif
 
 static const char package_name[] = "com.canopus.manager";
-static const char page_name_overview[] = "main";
-static const char page_name_modules[] = "modules";
-static const char page_name_detail[] = "module_detail";
-static const char page_name_module_ui[] = "module_ui";
+static const char page_name_overview[] = "Zopus";
+static const char page_name_modules[] = "模块";
+static const char page_name_detail[] = "模块";
+static const char page_name_module_ui[] = "模块";
 static const char display_name[] = "Canopus 管理器";
 /* The installer's Run step stages the Manager icon here; the launcher loads
  * image sources from the same VFS the stock /resource/app/<app>/launcher.bin
@@ -863,6 +863,26 @@ static void (*const target_row_events[CANOPUS_TARGET_UI_MAX_ROWS])(void *) = {
 
 #undef CANOPUS_TARGET_ROW_CALLBACK
 
+/* Module pages need per-size text. lvx_font_create(family, size, weight)
+ * returns an LVGL font handle for any pixel size (it falls back to the default
+ * face for unknown families), so sizes are created once and cached. */
+#define CANOPUS_FONT_CACHE_MIN 6
+#define CANOPUS_FONT_CACHE_MAX 24
+static void *target_font_cache[CANOPUS_FONT_CACHE_MAX + 1];
+
+static void *target_module_font(int16_t size)
+{
+    typedef void *(*font_create_fn)(const char *, int16_t, int16_t);
+    font_create_fn font_create = (font_create_fn)(uintptr_t)FW_LVX_FONT_CREATE;
+    if (size < CANOPUS_FONT_CACHE_MIN || size > CANOPUS_FONT_CACHE_MAX) {
+        return NULL;
+    }
+    if (target_font_cache[size] == NULL) {
+        target_font_cache[size] = font_create("MiSans-Regular", size, 0);
+    }
+    return target_font_cache[size];
+}
+
 static uint8_t target_row_kind(uint16_t node_type)
 {
     if (node_type == CANOPUS_UI_NODE_SWITCH_ROW) {
@@ -1329,7 +1349,24 @@ static int32_t target_ui_apply(
                 backend->labels[label_used] = object;
                 backend->label_count++;
             }
-            target_apply_font(object, role);
+            /* Module pages draw UI text, not prose: the body role is ~20 px and
+             * overflows a 14 px design, so every module label uses the small
+             * role. Manager pages keep the role the row kind implies. */
+            if (backend->page_index == CANOPUS_TARGET_PAGE_MODULE_UI) {
+                void *font = target_module_font(snapshot->layouts[i].gap);
+                if (font != NULL) {
+#ifdef CANOPUS_MGR_TEXT_FONT_PROP
+                    target_style(object, CANOPUS_MGR_TEXT_FONT_PROP,
+                                 (uint32_t)(uintptr_t)font);
+#else
+                    target_apply_font(object, CANOPUS_LABEL_SMALL);
+#endif
+                } else {
+                    target_apply_font(object, CANOPUS_LABEL_SMALL);
+                }
+            } else {
+                target_apply_font(object, role);
+            }
             target_style(object, CANOPUS_STYLE_TEXT_COLOR,
                          role == CANOPUS_LABEL_BODY ? CANOPUS_UI_COLOR_TEXT
                                                     : CANOPUS_UI_COLOR_CAPTION);
@@ -1342,6 +1379,23 @@ static int32_t target_ui_apply(
             set_label_text(object, ui_text);
             set_size(object, CANOPUS_UI_TEXT_WIDTH, (int32_t)(lines * line));
             target_set_hidden(object, 0u);
+            if (backend->page_index == CANOPUS_TARGET_PAGE_MODULE_UI) {
+                /* Module pages position every node from the authored layout:
+                 * width/height come from the node and x/y ride in the margins. */
+                const struct canopus_ui_layout_v1 *tl = &snapshot->layouts[i];
+                if (tl->width > 0) {
+                    set_size(object, tl->width, (int32_t)(lines * line));
+                }
+                align_to(object, backend->content_root,
+                         CANOPUS_TARGET_ALIGN_TOP_LEFT, tl->margin_left,
+                         tl->margin_top);
+                if (first == NULL) {
+                    first = object;
+                }
+                previous = object;
+                label_used++;
+                continue;
+            }
             if (previous == NULL) {
                 align_to(object, backend->content_root,
                          CANOPUS_TARGET_ALIGN_TOP_MID, 0, 0);
@@ -1370,6 +1424,17 @@ static int32_t target_ui_apply(
             backend->image_resources[image_used] = resource;
             set_size(object, layout->width, layout->height);
             target_set_hidden(object, 0u);
+            if (backend->page_index == CANOPUS_TARGET_PAGE_MODULE_UI) {
+                align_to(object, backend->content_root,
+                         CANOPUS_TARGET_ALIGN_TOP_LEFT, layout->margin_left,
+                         layout->margin_top);
+                if (first == NULL) {
+                    first = object;
+                }
+                previous = object;
+                image_used++;
+                continue;
+            }
             if (previous == NULL) {
                 align_to(object, backend->content_root,
                          CANOPUS_TARGET_ALIGN_TOP_MID, 0, 0);
@@ -1411,6 +1476,17 @@ static int32_t target_ui_apply(
             }
             set_size(object, layout->width, layout->height);
             target_set_hidden(object, 0u);
+            if (backend->page_index == CANOPUS_TARGET_PAGE_MODULE_UI) {
+                align_to(object, backend->content_root,
+                         CANOPUS_TARGET_ALIGN_TOP_LEFT, layout->margin_left,
+                         layout->margin_top);
+                if (first == NULL) {
+                    first = object;
+                }
+                previous = object;
+                progress_used++;
+                continue;
+            }
             if (previous == NULL) {
                 align_to(object, backend->content_root,
                          CANOPUS_TARGET_ALIGN_TOP_MID, 0, 0);
@@ -1423,6 +1499,61 @@ static int32_t target_ui_apply(
             progress_used++;
             continue;
         }
+        /* Module pages render BUTTON as a real control instead of a stock
+         * card row: one centred label inside a rounded, clickable object whose
+         * size comes from the module's node_set_layout. Manager pages keep the
+         * row path untouched (their hit-testing depends on it). The row slot is
+         * still allocated so target_row_events[slot] dispatches the same way. */
+        if (node->type == CANOPUS_UI_NODE_BUTTON &&
+            backend->page_index == CANOPUS_TARGET_PAGE_MODULE_UI) {
+            const struct canopus_ui_layout_v1 *blayout = &snapshot->layouts[i];
+            int32_t bw = blayout->width > 0 ? blayout->width : 44;
+            int32_t bh = blayout->height > 0 ? blayout->height : 30;
+            slot = target_find_row(backend, snapshot, CANOPUS_TARGET_ROW_ACTION,
+                                   node->key, used_mask);
+            if (slot < 0) {
+                return -1;
+            }
+            object = backend->rows[slot];
+            if (object == NULL) {
+                void *button_label;
+                object = object_create(backend->content_root, 0);
+                if (object == NULL) {
+                    return -1;
+                }
+                backend->rows[slot] = object;
+                button_label = manager_label_create(object, CANOPUS_LABEL_BODY);
+                if (button_label == NULL) {
+                    return -1;
+                }
+                target_unpadded(object);
+                target_style(object, CANOPUS_STYLE_RADIUS, (uint32_t)(bh / 2));
+                target_style(object, CANOPUS_STYLE_BG_OPA, 255u);
+                target_set_flag(object, CANOPUS_TARGET_FLAG_CLICKABLE, 1u);
+                add_event(object, target_row_events[slot],
+                          CANOPUS_TARGET_EVENT_ALL, NULL);
+                target_style(button_label, CANOPUS_STYLE_TEXT_ALIGN,
+                             CANOPUS_UI_ALIGN_CENTER);
+                set_label_text(button_label, primary);
+                align_to(button_label, object, CANOPUS_TARGET_ALIGN_TOP_MID, 0,
+                         (bh - CANOPUS_UI_LINE_BODY) / 2);
+            }
+            set_size(object, bw, bh);
+            target_set_hidden(object, 0u);
+            /* The portable layout struct carries no x/y, so module pages use
+             * margin_left/margin_top as absolute coordinates relative to the
+             * content root. Without this every control stacks vertically and a
+             * row of transport buttons becomes a column. */
+            align_to(object, backend->content_root, CANOPUS_TARGET_ALIGN_TOP_LEFT,
+                     blayout->margin_left, blayout->margin_top);
+            if (first == NULL) {
+                first = object;
+            }
+            previous = object;
+            used_mask |= (uint32_t)(1u << slot);
+            continue;
+        }
+
         kind = target_row_kind(node->type);
         slot = target_find_row(backend, snapshot, kind, node->key,
                                used_mask);
@@ -1613,6 +1744,22 @@ static const struct canopus_ui_backend_v1 target_ui_backend_api = {
     CANOPUS_UI_ABI_MAJOR,
     CANOPUS_UI_ABI_MINOR,
     CANOPUS_UI_CAP_NAVIGATION_HEADER,
+    target_ui_apply,
+    0,
+};
+
+/* Module pages additionally get layout, values, images and progress. The
+ * capability mask is read once per tree, so granting them globally would also
+ * change the Manager's own pages: with CAP_LAYOUT on, their rows take a
+ * different geometry than the one the input layer hit-tests, which made every
+ * enable/disable/remove tap miss. Only module_page_create binds this one. */
+static const struct canopus_ui_backend_v1 module_ui_backend_api = {
+    sizeof(struct canopus_ui_backend_v1),
+    CANOPUS_UI_ABI_MAJOR,
+    CANOPUS_UI_ABI_MINOR,
+    CANOPUS_UI_CAP_NAVIGATION_HEADER | CANOPUS_UI_CAP_LAYOUT |
+        CANOPUS_UI_CAP_VALUES | CANOPUS_UI_CAP_IMAGE | CANOPUS_UI_CAP_PROGRESS |
+        CANOPUS_UI_CAP_EXTENDED_COMPONENTS,
     target_ui_apply,
     0,
 };
@@ -1831,7 +1978,7 @@ static int module_page_create(struct canopus_target_page_context *context)
         return -1;
     }
     module_ui_slot = slot;
-    if (canopus_ui_context_init(&context->native.ui, &target_ui_backend_api,
+    if (canopus_ui_context_init(&context->native.ui, &module_ui_backend_api,
                                 &context->backend, module_page_event, NULL) !=
         CANOPUS_UI_OK) {
         return -1;
@@ -2427,13 +2574,15 @@ int canopus_manager_native_open(void)
     {
         typedef void *(*lookup_fn)(uint32_t);
         lookup_fn lookup = (lookup_fn)(uintptr_t)FW_PAGE_LOOKUP;
+        /* Zopus opens straight into the module list: the overview page is no
+         * longer the landing screen. */
         static const uint32_t shapes[4] = {
             ((uint32_t)CANOPUS_MANAGER_TARGET_APP_ID << 16) |
-                (uint32_t)CANOPUS_TARGET_PAGE_OVERVIEW,
+                (uint32_t)CANOPUS_TARGET_PAGE_MODULES,
             ((uint32_t)CANOPUS_MANAGER_TARGET_APP_ID << 8) |
-                (uint32_t)CANOPUS_TARGET_PAGE_OVERVIEW,
-            (uint32_t)CANOPUS_TARGET_PAGE_OVERVIEW,
-            ((uint32_t)CANOPUS_TARGET_PAGE_OVERVIEW << 16) |
+                (uint32_t)CANOPUS_TARGET_PAGE_MODULES,
+            (uint32_t)CANOPUS_TARGET_PAGE_MODULES,
+            ((uint32_t)CANOPUS_TARGET_PAGE_MODULES << 16) |
                 (uint32_t)CANOPUS_MANAGER_TARGET_APP_ID};
         uint32_t i;
         uint8_t hit = 0xFFu;
@@ -2459,6 +2608,6 @@ int canopus_manager_native_open(void)
         }
     }
 #endif
-    return page_goto(target_page_key(CANOPUS_TARGET_PAGE_OVERVIEW), 0u, 0u, 0u) < 0
+    return page_goto(target_page_key(CANOPUS_TARGET_PAGE_MODULES), 0u, 0u, 0u) < 0
                ? -1 : 0;
 }
