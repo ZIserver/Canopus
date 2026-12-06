@@ -4,7 +4,7 @@
  * firmware : 3.1.35 (Oct 10 2026 16:23:30)
  * sha256   : 03e838857f68a98688173053c19990571c44a561cbb90d92a7fa798c85a32522
  * revision : 1
- * input_digest: 8b849bed85b9354f
+ * input_digest: f0dde51b768399a7
  * STATIC TEST ABI: restricted STATIC_RECOVERED records are
 * emitted as addresses for loader bring-up. This is not an
 * approval and must not be shipped as a production artifact.
@@ -975,6 +975,66 @@ static inline int canopus_fw_watchface_manager_delete_watchface(const char * a0)
 typedef void * (*canopus_fw_launcher_order_alloc_fn)(void *);
 static inline void * canopus_fw_launcher_order_alloc(void * a0) {
     return ((canopus_fw_launcher_order_alloc_fn)(uintptr_t)0x0c28b309)(a0);
+}
+
+typedef int (*canopus_fw_lv_area_intersect_fn)(void *, const void *, const void *);
+static inline int canopus_fw_lv_area_intersect(void * a0, const void * a1, const void * a2) {
+    return ((canopus_fw_lv_area_intersect_fn)(uintptr_t)0x0c28ad1d)(a0, a1, a2);
+}
+
+typedef int32_t (*canopus_fw_lv_disp_get_hor_res_fn)(void *);
+static inline int32_t canopus_fw_lv_disp_get_hor_res(void * a0) {
+    return ((canopus_fw_lv_disp_get_hor_res_fn)(uintptr_t)0x0c28aba5)(a0);
+}
+
+typedef int32_t (*canopus_fw_lv_disp_get_ver_res_fn)(void *);
+static inline int32_t canopus_fw_lv_disp_get_ver_res(void * a0) {
+    return ((canopus_fw_lv_disp_get_ver_res_fn)(uintptr_t)0x0c28abc9)(a0);
+}
+
+typedef void * (*canopus_fw_lv_fs_drv_register_fn)(void *);
+static inline void * canopus_fw_lv_fs_drv_register(void * a0) {
+    return ((canopus_fw_lv_fs_drv_register_fn)(uintptr_t)0x0c28b2d1)(a0);
+}
+
+typedef void * (*canopus_fw_lv_fs_get_drv_fn)(uint32_t);
+static inline void * canopus_fw_lv_fs_get_drv(uint32_t a0) {
+    return ((canopus_fw_lv_fs_get_drv_fn)(uintptr_t)0x0c28b22d)(a0);
+}
+
+typedef int (*canopus_fw_lv_fs_open_fn)(void *, const char *, int);
+static inline int canopus_fw_lv_fs_open(void * a0, const char * a1, int a2) {
+    return ((canopus_fw_lv_fs_open_fn)(uintptr_t)0x0c28f419)(a0, a1, a2);
+}
+
+typedef int (*canopus_fw_lv_fs_posix_open_cb_fn)(void *, const char *, int);
+static inline int canopus_fw_lv_fs_posix_open_cb(void * a0, const char * a1, int a2) {
+    return ((canopus_fw_lv_fs_posix_open_cb_fn)(uintptr_t)0x0c28391d)(a0, a1, a2);
+}
+
+typedef void (*canopus_fw_lv_img_cache_invalidate_src_fn)(const char *);
+static inline void canopus_fw_lv_img_cache_invalidate_src(const char * a0) {
+    return ((canopus_fw_lv_img_cache_invalidate_src_fn)(uintptr_t)0x0c27d351)(a0);
+}
+
+typedef void (*canopus_fw_lv_img_cache_set_size_fn)(uint32_t);
+static inline void canopus_fw_lv_img_cache_set_size(uint32_t a0) {
+    return ((canopus_fw_lv_img_cache_set_size_fn)(uintptr_t)0x0c27d3ad)(a0);
+}
+
+typedef int (*canopus_fw_lv_img_decoder_get_info_fn)(const char *, void *);
+static inline int canopus_fw_lv_img_decoder_get_info(const char * a0, void * a1) {
+    return ((canopus_fw_lv_img_decoder_get_info_fn)(uintptr_t)0x0c27ced9)(a0, a1);
+}
+
+typedef void (*canopus_fw_lv_inv_area_fn)(void *, const void *);
+static inline void canopus_fw_lv_inv_area(void * a0, const void * a1) {
+    return ((canopus_fw_lv_inv_area_fn)(uintptr_t)0x0c274229)(a0, a1);
+}
+
+typedef void (*canopus_fw_lv_obj_invalidate_fn)(void *, const void *);
+static inline void canopus_fw_lv_obj_invalidate(void * a0, const void * a1) {
+    return ((canopus_fw_lv_obj_invalidate_fn)(uintptr_t)0x0c275fd5)(a0, a1);
 }
 
 /* ---- excluded symbols ----
