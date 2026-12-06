@@ -21,6 +21,15 @@ static int s_owner_initialized, s_owner_running;
 static void (*s_background_poll)(void *);
 static void *s_background_data;
 
+/* Some targets do not keep the UI loop in a fixed global; resolve it on the
+ * UI owner task with uv_get_default_loop() instead. */
+#if defined(L2_PROBE_OWNER_LOOP_FN)
+#define L2_OWNER_LOOP_VALUE() \
+    ((uintptr_t)((void *(*)(void))(uintptr_t)L2_PROBE_OWNER_LOOP_FN)())
+#else
+#define L2_OWNER_LOOP_VALUE() ((uintptr_t)L2_PROBE_OWNER_LOOP)
+#endif
+
 static int l2_native_timer_start(uintptr_t loop_addr, void *timer,
                                   int *initialized, void (*tick)(void *), uint32_t period)
 {
@@ -391,7 +400,7 @@ static void l2_tick(void *timer)
     /* Bootstrap on the UI owner, never mutate its libuv heap from NSH/BT.
      * The vendor stops miwear-refresh (and thus LVGL) on screen-off; this
      * separate resident libuv timer stays on the same owner loop. */
-    if (l2_native_timer_start(L2_PROBE_OWNER_LOOP, s_owner_timer,
+    if (l2_native_timer_start(L2_OWNER_LOOP_VALUE(), s_owner_timer,
                               &s_owner_initialized, l2_owner_tick, 10u) != 0) return;
     s_owner_running = 1;
     ((delete_fn)(uintptr_t)L2_PROBE_TIMER_DELETE)(timer);

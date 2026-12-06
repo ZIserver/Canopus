@@ -129,6 +129,15 @@ if [ "$IS_STAGED_V8" = 1 ]; then
     UI_HOST_OBJECT=""
 fi
 
+# Band 9 has no QuickApp Feature dispatch ABI; leaving the object out keeps the
+# L2-enabled Supervisor inside its resident budget.
+QUICKAPP_SRC="manager/service/canopus_supervisor_quickapp.c"
+QUICKAPP_OBJ="$OUT/canopus_supervisor_quickapp.o"
+if [ "$PROD_FAMILY" = xiaomi-band-9 ]; then
+    QUICKAPP_SRC=""
+    QUICKAPP_OBJ=""
+fi
+
 # The v2 transport (CAN-P0-008) pulls the protocol codec and the snapshot
 # helpers into the module; both are freestanding (no libc).
 for s in \
@@ -140,7 +149,7 @@ for s in \
     manager/service/canopus_supervisor_l2.c \
     manager/service/canopus_supervisor_module.c \
     manager/service/canopus_supervisor_platform.c \
-    manager/service/canopus_supervisor_quickapp.c \
+    $QUICKAPP_SRC \
     manager/protocol/canopus_protocol.c \
     manager/client/canopus_client.c \
     manager/package/canopus_installer_bundle.c \
@@ -191,7 +200,7 @@ ld.lld -r -T "$ROOT/scripts/canopus_supervisor_sections.ld" \
     "$OUT/canopus_supervisor_l2.o" \
     "$OUT/canopus_supervisor_module.o" \
     "$OUT/canopus_supervisor_platform.o" \
-    "$OUT/canopus_supervisor_quickapp.o" \
+    $QUICKAPP_OBJ \
     "$OUT/canopus_protocol.o" \
     "$OUT/canopus_client.o" \
     "$OUT/canopus_installer_bundle.o" \
