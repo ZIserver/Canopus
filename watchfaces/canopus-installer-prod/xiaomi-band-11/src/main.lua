@@ -3,15 +3,17 @@
 -- Run performs, in order:
 --   NSH mw/exec stage-1 -> stage-2 -> Supervisor constructor
 --   -> apply restored boot intents -> INSTALL 0 -> 1 -> 2.
--- Loading happens only after the explicit Run click. After the Supervisor is
+-- Loading happens only after the explicit install tap. After the Supervisor is
 -- available, registration runs on the same UI thread through LuaLVGL timers.
--- Each checkpoint paints before the next operation. The native cache/exec
--- sequence remains synchronous and has no yield inside it.
+-- Each checkpoint paints a log line before the next operation. The native
+-- cache/exec sequence remains synchronous and has no yield inside it.
 
+-- @CANOPUS_VERSION@
 -- @CANOPUS_RECOVERY@
 -- @CANOPUS_PROFILE@
 -- @CANOPUS_NATIVE_LOADER@
 -- @CANOPUS_PROGRESS@
+-- @CANOPUS_UI@
 
 -- pmain's root argument is live only during entry-script evaluation.
 local PROFILE, profile_error = recovery.select_profile(PROFILES)
@@ -33,7 +35,9 @@ if recovered and type(debug.getupvalue) == "function" then
 end
 local lvgl = require("lvgl")
 
+local VERSION_LABEL = "v" .. CANOPUS_VERSION
 local TARGET_ID = PROFILE and PROFILE.target_id
+local FIRMWARE_VERSION = PROFILE and PROFILE.firmware_version
 local MANAGER_ICON_RESOURCE = SCRIPT_PATH .. "manager_icon.bin"
 local MANAGER_ICON_PATH = "/data/canopus/manager_icon.bin"
 local DEVICE_PATH = "/dev/canopus"
@@ -45,6 +49,7 @@ local CPC2_ABI_MAJOR = 2
 local CMD_QUERY_DEVICE = 9
 local CMD_INSTALL = 13           -- NATIVE_STAGE: payload-free INSTALL stages 0..2
 local CMD_RESTORE_AFTER_BOOT = 14
+local CMD_OPEN_MANAGER = 29
 local RESULT_COMPLETED = 5
 local request_id = 0
 
@@ -53,15 +58,15 @@ local profile
 local stage1_resource
 local stage2_resource
 local supervisor_resource
-local status
-local run_attempted = false
-local clear_armed = false
-local runner, operation, current_step
-local progress_count = 0
-local run_button, clear_button
+local boot_resource
+local primary_mode = "install"
+local runner, operation, current_step, module_warning
 local resources_available = false
+local ui
 
-local function checkpoint(text) runner.checkpoint(text) end
+local function checkpoint(text, level)
+    runner.checkpoint({ text = tostring(text), level = level or "info" })
+end
 local function check(ok, message) if not ok then error(message, 0) end end
 
 local function run(command)
@@ -210,6 +215,7 @@ local function stage_manager_icon()
     end
     checkpoint("准备外部模块安装目录")
     run("mkdir /data/canopus/inbox")
+    checkpoint("管理器图标已就绪", "ok")
     return true
 end
 
@@ -239,6 +245,7 @@ local function stage_boot_files(target)
         end
     end
     pcall(os.remove, "/data/canopus/boot.pending")
+    checkpoint("固化启动载荷已写入", "ok")
     return true
 end
 
@@ -261,9 +268,6 @@ local function exchange(command, payload, reply_size)
     local file = control_open(DEVICE_PATH, "wb")
     if not file then return nil, "cannot open /dev/canopus" end
     local write_ok, write_result, write_error = pcall(file.write, file, request)
-    -- Closing a character device only reports libc's close status and returns
-    -- no value here, so it carries no protocol meaning. The reply check below
-    -- is what decides whether the request landed.
     pcall(file.close, file)
     if not write_ok then return nil, "write: " .. tostring(write_error) end
     if write_result == nil then
@@ -287,8 +291,8 @@ local function device_error()
     return reply and signed32(u32le(reply, CPC2_HEADER + 24)) or 0
 end
 
--- Supervisor error codes worth explaining in place.
 local ERROR_HINTS = {
+    [-26] = "模块桌面入口发布失败，可在管理器中查看",
     [-21] = "内存不足：模块镜像放不进内核堆，请缩小模块",
     [-22] = "模块启动失败，已自动回退到上一版本",
     [-25] = "模块连续崩溃，已被安全隔离并停用",
@@ -308,177 +312,111 @@ local function execute_step(command, arg0, description)
         return false, string.format("result=%d error=%d%s", result, code,
             hint and ("\n" .. hint) or "")
     end
+    checkpoint(description .. "完成", "ok")
     return true
 end
 
+-- Register Manager first so the native Manager UI stays accessible even if a
+-- third-party module fails activation or launcher publication during restore.
 local steps = {
-    { command = CMD_RESTORE_AFTER_BOOT, arg0 = 0,
-      progress = "恢复已启用模块" },
     { command = CMD_INSTALL, arg0 = 0,
-      progress = "注册管理器" },
+      progress = "注册管理器", critical = true },
+    { command = CMD_RESTORE_AFTER_BOOT, arg0 = 0,
+      progress = "恢复已启用模块", critical = false },
     { command = CMD_INSTALL, arg0 = 1,
-      progress = "注册模块应用" },
+      progress = "注册模块应用", critical = false },
     { command = CMD_INSTALL, arg0 = 2,
-      progress = "发布应用列表入口" },
+      progress = "发布应用列表入口", critical = false },
 }
 
-local function set_status(text, color)
-    status:set { text = tostring(text), text_color = color or '#bfd9ff' }
+local function open_manager()
+    local reply, message = exchange(CMD_OPEN_MANAGER, nil, CPC2_HEADER)
+    if not reply then return false, message end
+    local result = u32le(reply, 28)
+    if result ~= RESULT_COMPLETED then
+        local code = device_error()
+        return false, string.format("result=%d error=%d", result, code)
+    end
+    return true
 end
 
-local function update_buttons()
-    for _, button in ipairs({run_button, clear_button}) do
-        if operation or not resources_available or (button == run_button and run_attempted) then
-            button:clear_flag(lvgl.FLAG.CLICKABLE)
-        else
-            button:add_flag(lvgl.FLAG.CLICKABLE)
-        end
-    end
+local function primary_label()
+    if primary_mode == "open" then return "打开 Canopus" end
+    return "安装 Canopus"
+end
+
+local function update_rows()
+    local ready = resources_available and operation == nil
+    ui.set_install_row(primary_label(), ready and primary_mode ~= "disabled")
+    ui.set_clear_enabled(ready)
+    ui.set_log_enabled(ready)
 end
 
 local function run_all_steps()
     for _, step in ipairs(steps) do
-        check(execute_step(step.command, step.arg0, step.progress))
+        local ok, err = execute_step(step.command, step.arg0, step.progress)
+        if not ok then
+            if step.critical then
+                error(err, 0)
+            end
+            module_warning = module_warning or (step.progress .. ": " .. tostring(err))
+            checkpoint(step.progress .. "异常: " .. tostring(err), "warn")
+        end
     end
-    return "Run completed\n已就绪，请在应用列表中打开「Canopus 管理器」"
-end
-
-local rootbase = lvgl.Object(nil, {
-    w = lvgl.HOR_RES(),
-    h = lvgl.VER_RES(),
-    bg_color = 0,
-    bg_opa = lvgl.OPA(100),
-    border_width = 0,
-})
-rootbase:clear_flag(lvgl.FLAG.SCROLLABLE)
-if lvgl.FLAG.EVENT_BUBBLE then rootbase:add_flag(lvgl.FLAG.EVENT_BUBBLE) end
-
-local root = lvgl.Object(rootbase, {
-    outline_width = 0,
-    border_width = 0,
-    pad_all = 0,
-    bg_opa = 0,
-    bg_color = 0,
-    align = lvgl.ALIGN.CENTER,
-    w = lvgl.HOR_RES(),
-    h = lvgl.VER_RES(),
-    flex = {
-        flex_direction = "row",
-        flex_wrap = "wrap",
-        justify_content = "center",
-        align_items = "center",
-        align_content = "center",
-    },
-})
-root:clear_flag(lvgl.FLAG.SCROLLABLE)
-if lvgl.FLAG.EVENT_BUBBLE then root:add_flag(lvgl.FLAG.EVENT_BUBBLE) end
-
-local title = lvgl.Label(root, {
-    text_font = lvgl.Font("MiSans-Regular", 18),
-    text = "Canopus Installer",
-    text_color = '#eee',
-    w = 176,
-    h = 40,
-    align = lvgl.ALIGN.CENTER,
-})
-if lvgl.FLAG.EVENT_BUBBLE then title:add_flag(lvgl.FLAG.EVENT_BUBBLE) end
-
-status = lvgl.Label(root, {
-    text_font = lvgl.Font("MiSans-Regular", 14),
-    text = "执行接口已就绪\n正在准备安装器...",
-    text_color = '#bfd9ff',
-    bg_color = 0,
-    bg_opa = 0,
-    pad_all = 4,
-    w = 176,
-    h = 246,
-})
-if lvgl.FLAG.EVENT_BUBBLE then status:add_flag(lvgl.FLAG.EVENT_BUBBLE) end
-
-if not recovered or not control_open then
-    set_status(recovery_error and ("Startup failed: " .. recovery_error)
-        or "Installer resources unavailable", '#ff9a9a')
-    return
-end
-
-runner = progress.new(lvgl, function(text)
-    local previous = current_step
-    current_step = tostring(text)
-    progress_count = progress_count + 1
-    set_status(string.format("步骤 %d\n%s", progress_count, current_step)
-        .. (previous and ("\n\n已完成：" .. previous) or ""))
-end, function(success, message)
-    local completed = operation
-    operation = nil
-    if completed == "startup" then resources_available = success end
-    if success then
-        set_status(message, '#8ff0a4')
-    else
-        set_status("失败步骤：" .. tostring(current_step or "启动进度显示")
-            .. "\n" .. tostring(message)
-            .. (completed == "run" and "\n请重启后再试" or ""), '#ff9a9a')
+    if module_warning then
+        return "管理器已就绪，部分模块加载异常，请打开「Canopus 管理器」查看"
     end
-    update_buttons()
-end)
+    return "安装完成，请从应用列表打开「Canopus 管理器」"
+end
 
 local function start_operation(name, work)
-    if operation then return end
-    operation, current_step, progress_count = name, nil, 0
-    update_buttons()
+    if operation then return false end
+    operation, current_step = name, nil
+    update_rows()
     local ok, message = runner.start(work)
     if not ok then
         operation = nil
-        set_status("无法启动进度显示：" .. tostring(message), '#ff9a9a')
-        update_buttons()
+        if name == "startup" then
+            ui.set_status("err", "启动失败", "定时器不可用")
+        else
+            primary_mode = "disabled"
+            ui.set_log_title("启动失败")
+            ui.append_log("无法启动进度显示: " .. tostring(message), "err")
+            ui.set_log_busy(false)
+            ui.set_status("err", "执行失败", "查看日志排查")
+        end
+        update_rows()
+        return false
     end
+    return true
 end
 
--- Timers must not retain a task after its owning page is destroyed.
-if lvgl.EVENT.DELETE then
-    rootbase:onevent(lvgl.EVENT.DELETE, function()
-        runner.cancel()
-        native_loader.release()
-        operation = nil
-    end)
-end
-
-local function make_button(text, color, on_clicked)
-    local button = lvgl.Object(root, {
-        w = 164,
-        h = 48,
-        bg_color = color,
-        bg_opa = lvgl.OPA(100),
-    })
-    button:clear_flag(lvgl.FLAG.SCROLLABLE)
-    button:add_flag(lvgl.FLAG.CLICKABLE)
-    if lvgl.FLAG.EVENT_BUBBLE then button:add_flag(lvgl.FLAG.EVENT_BUBBLE) end
-    local label = lvgl.Label(button, {
-        text_font = lvgl.Font("MiSans-Regular", 16),
-        text = text,
-        text_color = '#eee',
-        align = lvgl.ALIGN.CENTER,
-    })
-    button:onevent(lvgl.EVENT.CLICKED, function(obj, code)
-        local ok, message = pcall(on_clicked)
-        if not ok then set_status("Error: " .. tostring(message), '#ff9a9a') end
-    end)
-    return button, label
-end
-
--- Returns true once the Run operation has started.
-local function click_run()
-    if operation or not resources_available then return false end
-    clear_armed = false
+local function click_install()
+    if operation or not resources_available or primary_mode == "disabled" then return end
+    if primary_mode == "open" then
+        local ok, message = open_manager()
+        if not ok then
+            ui.open_log("打开失败", not ui.has_logs())
+            ui.set_log_busy(false)
+            ui.append_log("无法打开 Canopus 管理器: " .. tostring(message), "err")
+            update_rows()
+        end
+        return
+    end
     if profile.device_status == "DEVICE_REJECTED" then
-        set_status("LOAD blocked: stage-0 candidate rejected\n"
-            .. "Select a replacement candidate before testing.", '#ff9a9a')
-        return false
+        primary_mode = "disabled"
+        ui.open_log("已阻止安装", true)
+        ui.set_log_busy(false)
+        ui.append_log("当前 stage-0 候选地址已被拒绝，禁止加载。", "err")
+        ui.set_status("err", "禁止加载", "候选地址已拒")
+        update_rows()
+        return
     end
-    if run_attempted then
-        set_status("单次开机仅可运行一次\n如需重新安装请先重启手环")
-        return false
-    end
-    run_attempted = true
+    module_warning = nil
+    ui.open_log("正在安装", true)
+    ui.set_log_busy(true)
+    ui.append_log("Canopus " .. VERSION_LABEL, "dim")
+    ui.append_log("目标: " .. tostring(target_id), "dim")
     start_operation("run", function()
         checkpoint("复核 Supervisor 文件")
         check(verify_module_file(supervisor_resource))
@@ -487,30 +425,122 @@ local function click_run()
             check(load_supervisor())
             checkpoint("确认运行环境已就绪")
             check(supervisor_present(), "no /dev/canopus")
+            checkpoint("Supervisor 已就绪 (/dev/canopus)", "ok")
+        else
+            checkpoint("检测到 /dev/canopus 已存在，跳过加载", "ok")
         end
         check(stage_manager_icon())
         check(stage_boot_files(target_id))
         return run_all_steps()
     end)
-    return operation == "run"
 end
 
-run_button = make_button("Run", '#14508a', click_run)
-
-clear_button = make_button("Clear Env", '#8a1f14', function()
+local function click_clear()
     if operation or not resources_available then return end
-    if not clear_armed then
-        clear_armed = true
-        set_status("再次点击以确认清理环境", '#ffd27a')
-        return
-    end
-    clear_armed = false
+    ui.open_log("正在清理", true)
+    ui.set_log_busy(true)
+    ui.append_log("Canopus " .. VERSION_LABEL, "dim")
+    ui.append_log("操作: 清理 /data/canopus", "dim")
     start_operation("clear", function()
-        checkpoint("清理安装环境")
-        check(run("rm -rf /data/canopus"), "Clear Env failed")
-        return "环境已清理，请重启手环后再点击 Run"
+        checkpoint("正在删除 /data/canopus")
+        check(run("rm -rf /data/canopus"), "清理命令执行失败")
+        checkpoint("/data/canopus 已移除", "ok")
+        if supervisor_present() then
+            return "环境已清理，请重启手环后再重新安装"
+        end
+        return "环境已清理，可直接重新安装"
     end)
+end
+
+ui = installer_ui.create(lvgl, {
+    title = "Canopus",
+    script_path = SCRIPT_PATH,
+    on_install = click_install,
+    on_clear = click_clear,
+})
+
+if not recovered or not control_open then
+    ui.set_status("err", "固件不支持", FIRMWARE_VERSION or "版本不匹配")
+    ui.set_install_row("安装 Canopus", false)
+    ui.set_clear_enabled(false)
+    ui.set_log_enabled(false)
+    if recovery_error then print("[canopus-installer-prod:band11] startup failed: " .. recovery_error) end
+    return
+end
+
+runner = progress.new(lvgl, function(entry)
+    local text = type(entry) == "table" and entry.text or tostring(entry)
+    local level = type(entry) == "table" and entry.level or "info"
+    current_step = text
+    if operation ~= "startup" then
+        ui.append_log(text, level)
+    end
+end, function(success, message)
+    local completed = operation
+    operation = nil
+    if completed == "startup" then
+        resources_available = success
+        if success then
+            if supervisor_present() then
+                primary_mode = "open"
+                ui.set_status("ok", "运行中", VERSION_LABEL)
+            else
+                primary_mode = "install"
+                ui.set_status("idle", "未安装", VERSION_LABEL)
+            end
+        else
+            primary_mode = "disabled"
+            ui.set_status("err", "安装包异常", "资源不完整")
+        end
+    elseif completed == "run" then
+        ui.set_log_busy(false)
+        if success then
+            primary_mode = "open"
+            ui.set_log_title(module_warning and "安装完成（有警告）" or "安装完成")
+            ui.append_log(tostring(message), module_warning and "warn" or "ok")
+            ui.append_log("可点击下方按钮返回首页", "dim")
+            ui.set_status(module_warning and "warn" or "ok", "运行中",
+                module_warning and "模块异常，请在管理器查看" or VERSION_LABEL)
+        else
+            primary_mode = "disabled"
+            ui.set_log_title("安装失败")
+            ui.append_log("失败步骤: " .. tostring(current_step or "初始化"), "err")
+            ui.append_log(tostring(message), "err")
+            ui.append_log("请重启手环后再试", "warn")
+            ui.set_status("err", "安装失败", "请重启后重试")
+        end
+    elseif completed == "clear" then
+        ui.set_log_busy(false)
+        if success then
+            ui.set_log_title("清理完成")
+            ui.append_log(tostring(message), "ok")
+            if supervisor_present() then
+                primary_mode = "disabled"
+                ui.set_status("warn", "需重启", "环境已清理")
+            else
+                primary_mode = "install"
+                ui.set_status("idle", "未安装", VERSION_LABEL)
+            end
+        else
+            ui.set_log_title("清理失败")
+            ui.append_log(tostring(message), "err")
+            primary_mode = supervisor_present() and "open" or "install"
+            ui.set_status("err", "清理失败", "查看日志排查")
+        end
+    end
+    update_rows()
 end)
+
+ui.on_delete(function()
+    runner.cancel()
+    native_loader.release()
+    operation = nil
+end)
+
+ui.set_status("idle", "检查中", VERSION_LABEL)
+ui.set_install_row("安装 Canopus", false)
+ui.set_clear_enabled(false)
+ui.set_log_enabled(false)
 
 start_operation("startup", function()
     -- os.execute recovery must finish synchronously while initial pmain is
@@ -518,5 +548,5 @@ start_operation("startup", function()
     checkpoint("读取设备安装配置")
     check(select_target(), "Installer profile unavailable")
     check(resources_ready(), "Installer resources unavailable")
-    return "Ready\n启动校验完成，点击 Run 开始"
+    return "ok"
 end)

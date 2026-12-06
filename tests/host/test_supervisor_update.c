@@ -4,6 +4,7 @@
 #include "canopus_supervisor_platform.h"
 #include "canopus_runtime.h"
 #include "canopus_memory.h"
+#include "canopus_module_entry.h"
 #include <string.h>
 
 struct pkg {
@@ -13,23 +14,37 @@ struct pkg {
     uint32_t lifecycle;
 };
 
-static struct pkg g_gen[2];
+static struct pkg g_gen[3];
 static struct pkg g_next;
-static int g_load_fail[2]; /* generation that fails to load */
+static int g_load_fail[3]; /* generation that fails to load */
 static uint8_t g_registry[CANOPUS_SUP_REGISTRY_SIZE];
 static int g_registry_present;
 static int g_persist_fail;
 static struct canopus_supervisor_v1 *g_sup;
 static uint32_t g_now;
 static int g_loads;
+static int g_fail_activation;
 static int g_removes;
 static int g_persists;
+
+static int32_t u_activate(const struct canopus_context_v1 *ctx)
+{
+    return g_sup->modules[ctx->slot].active_gen == 1u ? -77 : 0;
+}
+static const struct canopus_module_descriptor_v1 activation_descriptor = {
+    .struct_size = sizeof(activation_descriptor),
+    .activate = u_activate,
+};
 
 static int u_register(void *c) { (void)c; return 0; }
 static int u_load(void *c, uint32_t i, const char *n, uint32_t cls)
 {
     (void)c; (void)n; (void)cls;
     g_loads++;
+    if (g_fail_activation) {
+        g_sup->modules[i].descriptor = &activation_descriptor;
+        return CANOPUS_STATE_READY;
+    }
     return g_load_fail[g_sup->modules[i].active_gen] ? -77 : CANOPUS_STATE_ACTIVE;
 }
 static int u_remove(void *c, uint32_t i) { (void)c; (void)i; g_removes++; return 0; }
@@ -56,13 +71,9 @@ static int u_restore(void *c, uint8_t *d, uint32_t n)
     canopus_memcpy(d, g_registry, n);
     return 0;
 }
-static int u_import(void *c, const char *id);
-static const char *g_pkg_ids[4];
-
 static int u_stage_verify(void *c, const char *t, uint32_t *v, uint32_t *l)
 {
-    (void)c;
-    if (g_pkg_ids[0] != 0 && u_import(c, t) != 0) return -1;
+    (void)c; (void)t;
     if (!g_next.present || !g_next.valid) {
         g_sup->error_code = (uint32_t)CANOPUS_SUP_ERR_STAGE_ARTIFACT;
         return -1;
@@ -90,33 +101,6 @@ static int u_gen_verify(void *c, const char *t, uint32_t gen, uint32_t *v, uint3
     return 0;
 }
 
-/* Completed native staging pairs reported by the platform. */
-static uint32_t g_pkg_versions[4];
-static int g_pkg_import_fail[4];
-static int u_list(void *c, uint32_t i, char *id)
-{
-    (void)c;
-    if (i >= 4u || g_pkg_ids[i] == 0) return 1;
-    strcpy(id, g_pkg_ids[i]);
-    return 0;
-}
-static int u_import(void *c, const char *id)
-{
-    uint32_t i;
-    (void)c;
-    for (i = 0; i < 4u && g_pkg_ids[i] != 0; i++) {
-        if (strcmp(g_pkg_ids[i], id) != 0) continue;
-        if (g_pkg_import_fail[i]) {
-            g_sup->error_code = (uint32_t)CANOPUS_SUP_ERR_STAGE_NO_TARGET;
-            return -1;
-        }
-        g_next.present = 1; g_next.valid = 1; g_next.version = g_pkg_versions[i];
-        g_next.lifecycle = CANOPUS_LIFECYCLE_REMOVABLE;
-        return 0;
-    }
-    return -1;
-}
-
 static const struct canopus_sup_platform_v1 update_platform = {
     .target_id = "xiaomi-band-10-pro-3.101.030",
     .register_device = u_register,
@@ -130,14 +114,12 @@ static const struct canopus_sup_platform_v1 update_platform = {
     .stage_commit = u_stage_commit,
     .gen_exists = u_gen_exists,
     .gen_verify = u_gen_verify,
-    .list_packages = u_list,
     .monotonic_ms = u_now,
     .start_timer_pump = u_pump,
 };
 
 static void reset(struct canopus_supervisor_v1 *sup)
 {
-    memset(g_pkg_ids, 0, sizeof(g_pkg_ids));
     memset(g_gen, 0, sizeof(g_gen));
     memset(&g_next, 0, sizeof(g_next));
     memset(g_load_fail, 0, sizeof(g_load_fail));
@@ -145,6 +127,7 @@ static void reset(struct canopus_supervisor_v1 *sup)
     g_persist_fail = 0;
     g_now = 1000u;
     g_loads = g_removes = g_persists = 0;
+    g_fail_activation = 0;
     canopus_supervisor_init(sup, 7, &update_platform, 0);
     g_sup = sup;
 }
@@ -292,6 +275,51 @@ TEST(failed_load_after_update_falls_back_to_previous_generation)
     CHECK_EQ((int32_t)boot.modules[0].activation_error, CANOPUS_SUP_ERR_UPDATE_FALLBACK);
 }
 
+TEST(failed_activation_selects_verified_previous_generation_for_reboot)
+{
+    struct canopus_supervisor_v1 boot;
+    struct canopus_supervisor_v1 sup;
+    install_v1(&sup);
+    sup.modules[0].intent = CANOPUS_SUP_INTENT_ENABLED;
+    put_next(2, 1);
+    CHECK_EQ(install(&sup, "mod.hello"), CANOPUS_RESULT_REBOOT_REQUIRED);
+    g_fail_activation = 1;
+
+    canopus_supervisor_init(&boot, 7, &update_platform, 0);
+    g_sup = &boot;
+    CHECK_EQ(canopus_supervisor_restore_registry_metadata(&boot), 0);
+    CHECK_EQ(canopus_supervisor_activate_restored_modules(&boot), -1);
+    CHECK_EQ(boot.modules[0].state, (uint32_t)CANOPUS_STATE_FAILED);
+    CHECK_EQ(boot.modules[0].version, 1u);
+    CHECK_EQ((int32_t)boot.modules[0].activation_error, CANOPUS_SUP_ERR_UPDATE_FALLBACK);
+    CHECK_EQ(command(&boot, CANOPUS_SUP_CMD_ENABLE, 0), CANOPUS_RESULT_REBOOT_REQUIRED);
+    CHECK_EQ(command(&boot, CANOPUS_SUP_CMD_ACTIVATE, 0), CANOPUS_RESULT_REBOOT_REQUIRED);
+    CHECK_EQ(boot.modules[0].state, (uint32_t)CANOPUS_STATE_FAILED);
+
+    canopus_supervisor_init(&sup, 7, &update_platform, 0);
+    g_sup = &sup;
+    CHECK_EQ(canopus_supervisor_restore_registry(&sup), 0);
+    CHECK_EQ(sup.modules[0].version, 1u);
+    CHECK_EQ(sup.modules[0].state, (uint32_t)CANOPUS_STATE_ACTIVE);
+    CHECK_EQ((int32_t)sup.modules[0].activation_error, CANOPUS_SUP_ERR_UPDATE_FALLBACK);
+}
+
+TEST(full_registry_leaves_verified_package_staged)
+{
+    struct canopus_supervisor_v1 sup;
+    reset(&sup);
+    for (uint32_t i = 0; i < CANOPUS_SUP_MODULE_SLOTS; i++) {
+        char id[] = "mod.a";
+        id[4] += (char)i;
+        CHECK(canopus_supervisor_add_module(&sup, CANOPUS_LIFECYCLE_REMOVABLE, 1u, id) >= 0);
+    }
+    put_next(1, 1);
+    CHECK_EQ(install(&sup, "mod.new"), CANOPUS_RESULT_FAILED);
+    CHECK_EQ((int32_t)sup.error_code, CANOPUS_SUP_ERR_TABLE_FULL);
+    CHECK(g_next.present);
+    CHECK(!g_gen[0].present);
+}
+
 /* A device reset keeps nothing but the registry file. */
 static void power_cycle(struct canopus_supervisor_v1 *boot)
 {
@@ -305,6 +333,26 @@ static void install_enabled_v1(struct canopus_supervisor_v1 *sup)
     install_v1(sup);
     sup->modules[0].intent = CANOPUS_SUP_INTENT_ENABLED;
     CHECK_EQ(canopus_supervisor_save_registry(sup), 0);
+}
+
+TEST(update_persist_failure_preserves_rollback_across_restart)
+{
+    struct canopus_supervisor_v1 sup, boot;
+    install_v1(&sup);
+    put_next(2, 1);
+    CHECK_EQ(install(&sup, "mod.hello"), CANOPUS_RESULT_REBOOT_REQUIRED);
+    power_cycle(&boot);
+    CHECK_EQ(boot.modules[0].version, 2u);
+
+    put_next(3, 1);
+    g_persist_fail = 1;
+    CHECK_EQ(install(&boot, "mod.hello"), CANOPUS_RESULT_FAILED);
+    g_persist_fail = 0;
+    power_cycle(&sup);
+    CHECK_EQ(sup.modules[0].version, 2u);
+    CHECK_EQ(command(&sup, CANOPUS_SUP_CMD_ROLLBACK, 0), CANOPUS_RESULT_REBOOT_REQUIRED);
+    power_cycle(&boot);
+    CHECK_EQ(boot.modules[0].version, 1u);
 }
 
 TEST(module_that_never_stays_up_is_disabled_on_the_third_boot)
@@ -410,45 +458,6 @@ TEST(rollback_requires_previous_generation_and_switches_at_next_load)
     CHECK_EQ(sup.modules[0].version, 1u);
     CHECK_EQ(sup.modules[0].active_gen, 0u);
 }
-
-TEST(scan_installs_new_packages_and_stages_updates)
-{
-    struct canopus_supervisor_v1 sup;
-    reset(&sup);
-    memset(g_pkg_ids, 0, sizeof(g_pkg_ids));
-    g_pkg_ids[0] = "mod.hello"; g_pkg_versions[0] = 1;
-    CHECK_EQ(command(&sup, CANOPUS_SUP_CMD_SCAN, 0), CANOPUS_RESULT_COMPLETED);
-    CHECK_EQ(sup.module_count, 1u);
-    CHECK_EQ(sup.modules[0].version, 1u);
-    CHECK_EQ(sup.scan_summary & 0xffu, 1u);          /* new */
-    CHECK_EQ(sup.scan_summary >> 24, 1u);            /* scanned */
-
-    /* same version again: already current, not a failure */
-    CHECK_EQ(command(&sup, CANOPUS_SUP_CMD_SCAN, 0), CANOPUS_RESULT_COMPLETED);
-    CHECK_EQ(sup.scan_summary & 0xffffffu, 0u);
-    CHECK_EQ(sup.error_code, 0u);
-
-    /* a newer package: staged as an update (reboot required) */
-    g_pkg_versions[0] = 2;
-    CHECK_EQ(command(&sup, CANOPUS_SUP_CMD_SCAN, 0), CANOPUS_RESULT_REBOOT_REQUIRED);
-    CHECK_EQ((sup.scan_summary >> 8) & 0xffu, 1u);
-    CHECK(sup.modules[0].pending_switch);
-}
-
-TEST(scan_reports_packages_without_a_payload_for_this_firmware)
-{
-    struct canopus_supervisor_v1 sup;
-    reset(&sup);
-    memset(g_pkg_ids, 0, sizeof(g_pkg_ids));
-    memset(g_pkg_import_fail, 0, sizeof(g_pkg_import_fail));
-    g_pkg_ids[0] = "mod.other"; g_pkg_import_fail[0] = 1;
-    CHECK_EQ(command(&sup, CANOPUS_SUP_CMD_SCAN, 0), CANOPUS_RESULT_FAILED);
-    CHECK_EQ((sup.scan_summary >> 16) & 0xffu, 1u);
-    CHECK_EQ((int32_t)sup.error_code, CANOPUS_SUP_ERR_STAGE_NO_TARGET);
-    CHECK_EQ(sup.module_count, 0u);
-    memset(g_pkg_import_fail, 0, sizeof(g_pkg_import_fail));
-}
-
 
 /* ---- global boot marker: safe mode, its persistence and the way out ---- */
 
@@ -693,10 +702,6 @@ TEST(rollback_all_asks_modules_with_an_older_generation_to_go_back)
 }
 
 static struct test_registry supervisor_update_tests[] = {
-    { "scan_installs_new_packages_and_stages_updates",
-      scan_installs_new_packages_and_stages_updates_wrapper },
-    { "scan_reports_packages_without_a_payload_for_this_firmware",
-      scan_reports_packages_without_a_payload_for_this_firmware_wrapper },
     { "update_newer_version_is_staged_into_inactive_generation",
       update_newer_version_is_staged_into_inactive_generation_wrapper },
     { "update_same_or_lower_version_is_rejected",
@@ -709,6 +714,11 @@ static struct test_registry supervisor_update_tests[] = {
       pending_update_activates_at_next_load_wrapper },
     { "failed_load_after_update_falls_back_to_previous_generation",
       failed_load_after_update_falls_back_to_previous_generation_wrapper },
+    { "failed_activation_selects_verified_previous_generation_for_reboot",
+      failed_activation_selects_verified_previous_generation_for_reboot_wrapper },
+    { "full_registry_leaves_verified_package_staged", full_registry_leaves_verified_package_staged_wrapper },
+    { "update_persist_failure_preserves_rollback_across_restart",
+      update_persist_failure_preserves_rollback_across_restart_wrapper },
     { "module_that_never_stays_up_is_disabled_on_the_third_boot",
       module_that_never_stays_up_is_disabled_on_the_third_boot_wrapper },
     { "module_that_stays_up_keeps_loading",

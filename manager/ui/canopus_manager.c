@@ -116,7 +116,8 @@ int canopus_manager_goto(struct canopus_manager_model_v1 *m, uint32_t view,
 {
     if (view != CANOPUS_MANAGER_VIEW_DEVICE &&
         view != CANOPUS_MANAGER_VIEW_MODULE_LIST &&
-        view != CANOPUS_MANAGER_VIEW_MODULE_DETAIL) {
+        view != CANOPUS_MANAGER_VIEW_MODULE_DETAIL &&
+        view != CANOPUS_MANAGER_VIEW_DEVICE_INFO) {
         return -1;
     }
     if (view == CANOPUS_MANAGER_VIEW_MODULE_DETAIL &&
@@ -355,15 +356,6 @@ uint32_t canopus_manager_op_install(struct canopus_manager_model_v1 *m,
     }
     return send_command(m, CANOPUS_CMD_INSTALL, package_ref,
                         (uint32_t)(package_ref ? canopus_strlen(package_ref) + 1 : 0));
-}
-
-uint32_t canopus_manager_op_scan(struct canopus_manager_model_v1 *m)
-{
-    /* Importing stages code for the next boot; not offered in safe mode. */
-    if (m->safe_mode) {
-        return CANOPUS_RESULT_DISALLOWED;
-    }
-    return send_command(m, CANOPUS_CMD_SCAN, 0, 0);
 }
 
 uint32_t canopus_manager_op_activate(struct canopus_manager_model_v1 *m,

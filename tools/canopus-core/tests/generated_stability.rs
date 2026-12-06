@@ -110,6 +110,10 @@ fn additional_target_artifacts_regenerate_identically() {
             "sdk/rust/canopus-target-generated/src/generated_xiaomi_band_10_3_1_28.rs",
         ),
         (
+            "xiaomi-band-10-3.1.33",
+            "sdk/rust/canopus-target-generated/src/generated_xiaomi_band_10_3_1_33.rs",
+        ),
+        (
             "redmi-watch-6-3.100.043",
             "sdk/rust/canopus-target-generated/src/generated_redmi_watch_6_3_100_043.rs",
         ),
@@ -463,6 +467,7 @@ fn native_opacity_requires_an_exact_target_review() {
             "xiaomi-band-11-4.100.139" => Some(("EVID-UI-4139-OPACITY-001", "lv_obj_set_local_style_prop", 0x0c3872b5)),
             "xiaomi-band-11-4.100.155" => Some(("EVID-UI-4155-LAYOUT-INPUT-001", "lv_obj_set_local_style_prop", 0x0c3872b5)),
             "xiaomi-band-11-4.100.179" => Some(("EVID-UI-4179-LAYOUT-INPUT-001", "lv_obj_set_local_style_prop", 0x0c383435)),
+            "xiaomi-band-11-4.100.188" => Some(("EVID-UI-4188-LAYOUT-INPUT-001", "lv_obj_set_local_style_prop", 0x0c387bf9)),
             _ => None,
         };
         let outputs = canopus_core::generate::outputs_for(&targets, &pack).unwrap();
@@ -585,6 +590,60 @@ fn native_font_bindings_are_private_and_target_gated() {
         canopus_core::schema::validate(canopus_core::schema::SchemaKind::Evidence, &evidence)
             .unwrap();
     }
+}
+
+/// ADR-CAN-014: the Supervisor's QuickApp dispatch binds the ferry records on
+/// exact 3.101.043 only, from static evidence; the records stay unapproved.
+#[test]
+fn quickapp_dispatch_is_exact_043_and_records_stay_private() {
+    let targets = repo_root().join("targets");
+    for entry in std::fs::read_dir(&targets).unwrap() {
+        let dir = entry.unwrap().path();
+        let Ok(header) = std::fs::read_to_string(dir.join("generated/canopus_target_config.h"))
+        else {
+            continue;
+        };
+        let exact = dir.ends_with("xiaomi-band-10-pro-3.101.043");
+        for name in [
+            "FW_QUICKAPP_FRAMEWORK",
+            "FW_QUICKAPP_FRAMEWORK_VTABLE",
+            "FW_QUICKAPP_APPLICATION_VTABLE",
+            "FW_QUICKAPP_REGISTER_FEATURE",
+            "FW_QUICKAPP_INIT_SLOT",
+        ] {
+            assert_eq!(
+                header.contains(&format!("#define {name} ")),
+                exact,
+                "{}: {name}",
+                dir.display()
+            );
+        }
+    }
+    let dir = targets.join("xiaomi-band-10-pro-3.101.043");
+    let (symbols, _) = load_records(&dir).unwrap();
+    for (name, address) in [
+        ("ferry_framework_instance", 0x2013cfe0),
+        ("ferry_framework_vtable", 0x2cda8cd8),
+        ("ferry_application_vtable", 0x2cda7c80),
+        ("feature_register_feature", 0x0c862899),
+    ] {
+        let symbol = symbols.iter().find(|symbol| symbol.name == name).unwrap();
+        assert_eq!(symbol.policy, "restricted", "{name}");
+        assert_eq!(symbol.status, "STATIC_RECOVERED", "{name}");
+        assert_eq!(symbol.approval_state.as_deref(), Some("PENDING"), "{name}");
+        let recorded = symbol
+            .callable_address
+            .as_deref()
+            .or(symbol.entry_address.as_deref())
+            .unwrap();
+        assert_eq!(parse_address(recorded), address, "{name}");
+    }
+    let evidence: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("evidence/EVID-QUICKAPP-1043-001.json")).unwrap(),
+    )
+    .unwrap();
+    canopus_core::schema::validate(canopus_core::schema::SchemaKind::Evidence, &evidence)
+        .unwrap();
 }
 
 #[test]
@@ -1142,3 +1201,32 @@ fn identity_guard_uses_pack_version_build() {
 // pack path exists).
 #[allow(dead_code)]
 fn _assert_pack_exists(_p: &Path) {}
+
+#[test]
+fn o66_ui_bindings_follow_target_symbols() {
+    for (target, title, scroll) in [
+        ("xiaomi-band-10-3.1.28", "0x0C372925", "0x0C2B8053"),
+        ("xiaomi-band-10-3.1.33", "0x0C376BBD", "0x0C268CCD"),
+    ] {
+        let dir = repo_root().join("targets").join(target);
+        let pack = canopus_core::registry::load_target_pack(&dir.join("target.toml")).unwrap();
+        let (symbols, _) = load_records(&dir).unwrap();
+        let generated = TargetConfigGen {
+            pack: &pack,
+            symbols: &symbols,
+            native_config: false,
+        }
+        .generate();
+        let committed = std::fs::read_to_string(dir.join("generated/canopus_target_config.h")).unwrap();
+        assert_eq!(committed, generated, "stale config for {target}");
+        for (name, address) in [
+            ("FW_LV_PAGE_TITLE_SET_TEXT", title),
+            ("FW_UI_OBJECT_GET_SCROLL_Y", scroll),
+        ] {
+            assert!(
+                generated.contains(&format!("#define {name} UINT32_C({address})")),
+                "{target}: {name}"
+            );
+        }
+    }
+}

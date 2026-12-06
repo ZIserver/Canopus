@@ -31,6 +31,7 @@ static void *g_timer_data;
 #define MAX_DIRS 16
 static char g_dirs[MAX_DIRS][96];
 static int g_dir_count;
+static unsigned g_dir_closes;
 static int g_mkdir_calls;
 static uint32_t g_last_open_flags;
 
@@ -218,7 +219,7 @@ static int f_dir_read(void *c, void *d, void *entry)
     idx = 0;
     return 1;
 }
-static int f_dir_close(void *c, void *d) { (void)c; (void)d; return 0; }
+static int f_dir_close(void *c, void *d) { (void)c; (void)d; g_dir_closes++; return 0; }
 
 static int s_load_calls;
 static int s_load_hook_registers;
@@ -431,6 +432,15 @@ static int p_launcher_step(void *c)
     return g_launcher_steps_left > 0 ? (--g_launcher_steps_left, 1) : 0;
 }
 
+static int g_quickapp_routes, g_quickapp_route_rc;
+static int p_quickapp_route(void *c)
+{
+    (void)c;
+    if (g_quickapp_route_rc != 0) return g_quickapp_route_rc;
+    g_quickapp_routes++;
+    return 0;
+}
+
 static const struct canopus_sup_platform_v1 platform_with_fs = {
     .target_id = "xiaomi-band-10-pro-3.101.030",
     .register_device = p_noop,
@@ -496,6 +506,8 @@ static void init_hw_platform(void)
     platform_with_hw.ui_page_close = p_ui_page_close;
     platform_with_hw.app_publish = p_app_publish;
     platform_with_hw.launcher_step = p_launcher_step;
+    platform_with_hw.quickapp_route = p_quickapp_route;
+    g_quickapp_routes = g_quickapp_route_rc = 0;
     g_native_page_count = 0u;
     g_native_owned_pages = 0;
     memset(g_native_pages, 0, sizeof(g_native_pages));
@@ -943,9 +955,24 @@ TEST(service_objects_are_exposed_and_functional)
     CHECK_EQ(ctx->fs->remove(ctx, "renamed.bin"), 0);
     CHECK_EQ(ctx->fs->exists(ctx, "renamed.bin"), 0);
 
+    g_transfer_chunk = 2u;
     CHECK_EQ(ctx->fs->write_all(ctx, "batch.txt", "12345", 5), 5);
     CHECK_EQ(ctx->fs->read_all(ctx, "batch.txt", r_buf, sizeof(r_buf)), 5);
     CHECK(memcmp(r_buf, "12345", 5) == 0);
+    g_transfer_chunk = 0u;
+    g_fail_close = 1;
+    CHECK_EQ(ctx->fs->read_all(ctx, "batch.txt", r_buf, sizeof(r_buf)), CANOPUS_SVC_ERR_IO);
+    CHECK_EQ(ctx->fs->write_all(ctx, "batch.txt", "12345", 5), CANOPUS_SVC_ERR_IO);
+    g_fail_close = 0;
+
+    {
+        unsigned before = g_dir_closes;
+        void *dir = ctx->fs->opendir(ctx, ".");
+        CHECK(dir != 0);
+        canopus_supervisor_release_services(&sup, ctx->slot);
+        CHECK_EQ(g_dir_closes, before + 1u);
+        CHECK_EQ(ctx->fs->closedir(ctx, dir), CANOPUS_SVC_ERR_STATE);
+    }
 
     /* 2. KV Preferences Object */
     CHECK_EQ(ctx->kv->set_int(ctx, "volume", 75), CANOPUS_SVC_OK);
@@ -2162,7 +2189,7 @@ TEST(launcher_entry_needs_a_ui_entry_and_is_published_once)
     g_launcher_publish_rc = 0;
     CHECK_EQ(g_launcher_publishes, 0);
 
-    CHECK_EQ(ctx->launcher->register_app(ctx, &entry), 0xCC);
+    CHECK_EQ(ctx->launcher->register_app(ctx, &entry), 0xCD);
     CHECK_EQ(g_launcher_publishes, 1);
     CHECK_EQ(g_launcher_slot, 0u);
     CHECK(strcmp(g_launcher_label, "Notes") == 0);
@@ -2170,7 +2197,7 @@ TEST(launcher_entry_needs_a_ui_entry_and_is_published_once)
     CHECK_EQ(g_launcher_steps, 0); /* nothing runs inside the call */
 
     /* the same entry again is accepted without publishing twice; another one is refused */
-    CHECK_EQ(ctx->launcher->register_app(ctx, &entry), 0xCC);
+    CHECK_EQ(ctx->launcher->register_app(ctx, &entry), 0xCD);
     entry.label = "Other";
     CHECK_EQ(ctx->launcher->register_app(ctx, &entry), CANOPUS_SVC_ERR_BUSY);
     entry.label = "Notes";
@@ -2193,7 +2220,7 @@ TEST(launcher_entry_needs_a_ui_entry_and_is_published_once)
     CHECK_EQ(ctx->launcher->register_app(ctx, &entry), CANOPUS_SVC_ERR_STATE);
     CHECK_EQ(ctx->ui->set_entry(ctx, &ui), CANOPUS_SVC_OK);
     entry.icon = "/data/notes/icon.bin";
-    CHECK_EQ(ctx->launcher->register_app(ctx, &entry), 0xCC);
+    CHECK_EQ(ctx->launcher->register_app(ctx, &entry), 0xCD);
     CHECK_EQ(g_launcher_publishes, 1);
 }
 
@@ -2214,7 +2241,7 @@ TEST(native_and_public_launcher_entries_share_identity_and_publish_once)
     CHECK(canopus_services_has(native_ctx, CANOPUS_SVC_LAUNCHER, 1u));
     /* Native firmware pages do not need a portable UI entry. */
     native_id = native_ctx->launcher->register_app(native_ctx, &native);
-    CHECK_EQ(native_id, 0xCC);
+    CHECK_EQ(native_id, 0xCD);
     CHECK_EQ(g_launcher_publishes, 1);
     CHECK_EQ(g_native_page_count, 2u);
     CHECK(g_native_owned_pages != pages);
@@ -2222,11 +2249,11 @@ TEST(native_and_public_launcher_entries_share_identity_and_publish_once)
     ui.struct_size = sizeof(ui);
     ui.on_open = entry_open;
     CHECK_EQ(public_ctx->ui->set_entry(public_ctx, &ui), CANOPUS_SVC_OK);
-    CHECK_EQ(public_ctx->launcher->register_app(public_ctx, &public_entry), 0xCD);
-    CHECK_EQ(sup.modules[0].native_app_id, 0xCD);
+    CHECK_EQ(public_ctx->launcher->register_app(public_ctx, &public_entry), 0xCE);
+    CHECK_EQ(sup.modules[0].native_app_id, 0xCE);
     CHECK_EQ(g_launcher_publishes, 2);
     CHECK_EQ(native_ctx->launcher->register_app(native_ctx, &native), native_id);
-    CHECK_EQ(public_ctx->launcher->register_app(public_ctx, &public_entry), 0xCD);
+    CHECK_EQ(public_ctx->launcher->register_app(public_ctx, &public_entry), 0xCE);
     CHECK_EQ(g_launcher_publishes, 2);
     pages[0] = &page_b;
     CHECK_EQ(native_ctx->launcher->register_app(native_ctx, &native), CANOPUS_SVC_ERR_BUSY);
@@ -2293,7 +2320,7 @@ TEST(launcher_step_failure_is_reported_in_the_supervisor_error)
     entry.struct_size = sizeof(entry);
     entry.label = "Notes";
     CHECK_EQ(ctx->ui->set_entry(ctx, &ui), CANOPUS_SVC_OK);
-    CHECK_EQ(ctx->launcher->register_app(ctx, &entry), 0xCC);
+    CHECK_EQ(ctx->launcher->register_app(ctx, &entry), 0xCD);
     g_launcher_step_rc = -5;
     advance_time(10u);
     CHECK_EQ((int32_t)sup.error_code, CANOPUS_SUP_ERR_LAUNCHER);
@@ -2318,6 +2345,105 @@ TEST(launcher_is_absent_without_the_platform_hooks)
     ctx = canopus_supervisor_context(&sup, 0);
     CHECK(ctx->launcher == 0);
     CHECK(!canopus_services_has(ctx, CANOPUS_SVC_LAUNCHER, 1));
+}
+
+/* ---- QuickApp Features (ADR-CAN-014) -------------------------------- */
+
+static uint32_t quickapp_feature_count(void)
+{
+    const void *const volatile *features = canopus_supervisor_quickapp_features();
+    uint32_t i, count = 0u;
+    for (i = 0u; i < CANOPUS_QUICKAPP_FEATURES; i++) count += features[i] != 0;
+    return count;
+}
+
+TEST(quickapp_features_need_a_resident_module_and_reach_later_quickapps)
+{
+    struct canopus_supervisor_v1 sup;
+    const struct canopus_context_v1 *ctx, *other;
+    const void *const volatile *features;
+    static const uint32_t descriptions[CANOPUS_QUICKAPP_FEATURES + 1u][7];
+    uint32_t i;
+    setup_hw(&sup);
+    ctx = canopus_supervisor_context(&sup, 0);
+    other = add_second_module(&sup);
+    features = canopus_supervisor_quickapp_features();
+    CHECK(canopus_services_has(ctx, CANOPUS_SVC_QUICKAPP, 1));
+
+    /* running QuickApps keep the description: a module that can unload may not publish one */
+    CHECK_EQ(ctx->quickapp->register_feature(ctx, descriptions[0]), CANOPUS_SVC_ERR_ACCESS);
+    sup.modules[0].lifecycle_class = CANOPUS_LIFECYCLE_RESIDENT_AFTER_ACTIVATION;
+    sup.modules[1].lifecycle_class = CANOPUS_LIFECYCLE_ALWAYS_RESIDENT;
+    CHECK_EQ(ctx->quickapp->register_feature(ctx, 0), CANOPUS_SVC_ERR_ARGUMENT);
+    g_quickapp_route_rc = -16; /* another hook holds the firmware's dispatch */
+    CHECK_EQ(ctx->quickapp->register_feature(ctx, descriptions[0]), CANOPUS_SVC_ERR_BUSY);
+    CHECK_EQ(quickapp_feature_count(), 0u);
+    g_quickapp_route_rc = 0;
+    CHECK_EQ(g_quickapp_routes, 0);
+
+    CHECK_EQ(ctx->quickapp->register_feature(ctx, descriptions[0]), CANOPUS_SVC_OK);
+    CHECK(features[0] == descriptions[0]);
+    CHECK_EQ(ctx->quickapp->register_feature(ctx, descriptions[0]), CANOPUS_SVC_OK);
+    CHECK_EQ(quickapp_feature_count(), 1u);
+    for (i = 1u; i < CANOPUS_QUICKAPP_FEATURES; i++) {
+        CHECK_EQ(other->quickapp->register_feature(other, descriptions[i]), CANOPUS_SVC_OK);
+    }
+    CHECK_EQ(other->quickapp->register_feature(other, descriptions[i]), CANOPUS_SVC_ERR_NOMEM);
+    CHECK_EQ(quickapp_feature_count(), CANOPUS_QUICKAPP_FEATURES);
+
+    /* release withholds the module's descriptions from later QuickApps only */
+    canopus_supervisor_release_services(&sup, 0u);
+    CHECK(features[0] == 0);
+    CHECK(features[1] == descriptions[1]);
+    CHECK_EQ(other->quickapp->register_feature(other, descriptions[i]), CANOPUS_SVC_OK);
+    CHECK(features[0] == descriptions[i]);
+    CHECK_EQ(g_quickapp_routes, (int)CANOPUS_QUICKAPP_FEATURES + 1);
+}
+
+TEST(quickapp_is_absent_without_the_platform_route)
+{
+    struct canopus_supervisor_v1 sup;
+    struct canopus_sup_platform_v1 platform;
+    const struct canopus_context_v1 *ctx;
+    init_hw_platform();
+    platform = platform_with_hw;
+    platform.quickapp_route = 0;
+    setup(&sup, &platform);
+    ctx = canopus_supervisor_context(&sup, 0);
+    CHECK(ctx->quickapp == 0);
+    CHECK(!canopus_services_has(ctx, CANOPUS_SVC_QUICKAPP, 1));
+}
+
+TEST(services_has_accepts_older_append_only_context_prefix)
+{
+    struct canopus_supervisor_v1 sup;
+    const struct canopus_context_v1 *live_ctx;
+    struct canopus_context_v1 older_ctx;
+    struct canopus_services_v1 short_services;
+    setup_hw(&sup);
+    live_ctx = canopus_supervisor_context(&sup, 0);
+    CHECK(canopus_services_has(live_ctx, CANOPUS_SVC_QUICKAPP, 1));
+
+    /* Pre-quickapp Supervisor passes struct_size stopping right before `quickapp`. */
+    older_ctx = *live_ctx;
+    older_ctx.struct_size = (uint32_t)offsetof(struct canopus_context_v1, quickapp);
+    CHECK(canopus_services_has(&older_ctx, CANOPUS_SVC_MODULE, 1));
+    CHECK(canopus_services_has(&older_ctx, CANOPUS_SVC_TIME, 1));
+    CHECK(canopus_services_has(&older_ctx, CANOPUS_SVC_LAUNCHER, 1));
+    CHECK(!canopus_services_has(&older_ctx, CANOPUS_SVC_QUICKAPP, 1));
+
+    /* A context too short to cover `services` is rejected for every group. */
+    older_ctx.struct_size = (uint32_t)offsetof(struct canopus_context_v1, services);
+    CHECK(!canopus_services_has(&older_ctx, CANOPUS_SVC_MODULE, 1));
+
+    /* A services header too short for the queried group is also rejected. */
+    older_ctx = *live_ctx;
+    short_services = *live_ctx->services;
+    short_services.struct_size =
+        (uint32_t)(offsetof(struct canopus_services_v1, group_version) + CANOPUS_SVC_TIME);
+    older_ctx.services = &short_services;
+    CHECK(canopus_services_has(&older_ctx, CANOPUS_SVC_MODULE, 1));
+    CHECK(!canopus_services_has(&older_ctx, CANOPUS_SVC_TIME, 1));
 }
 
 TEST(ui_close_page_finishes_only_the_callers_open_page)
@@ -2834,6 +2960,12 @@ static struct test_registry supervisor_services_tests[] = {
       launcher_step_failure_is_reported_in_the_supervisor_error_wrapper },
     { "launcher_is_absent_without_the_platform_hooks",
       launcher_is_absent_without_the_platform_hooks_wrapper },
+    { "quickapp_features_need_a_resident_module_and_reach_later_quickapps",
+      quickapp_features_need_a_resident_module_and_reach_later_quickapps_wrapper },
+    { "quickapp_is_absent_without_the_platform_route",
+      quickapp_is_absent_without_the_platform_route_wrapper },
+    { "services_has_accepts_older_append_only_context_prefix",
+      services_has_accepts_older_append_only_context_prefix_wrapper },
     { "ui_close_page_finishes_only_the_callers_open_page",
       ui_close_page_finishes_only_the_callers_open_page_wrapper },
     { "ui_pages_are_unsupported_without_the_manager_ui_hook",

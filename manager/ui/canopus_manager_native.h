@@ -21,6 +21,7 @@ enum canopus_manager_native_route {
     CANOPUS_MANAGER_ROUTE_MODULES,
     CANOPUS_MANAGER_ROUTE_MODULE_DETAIL,
     CANOPUS_MANAGER_ROUTE_MODULE_UI, /* the page the selected module registered */
+    CANOPUS_MANAGER_ROUTE_DEVICE_INFO,
 };
 
 typedef int32_t (*canopus_manager_native_route_v1)(
@@ -44,10 +45,12 @@ enum canopus_manager_native_event {
     CANOPUS_MANAGER_EVENT_CONFIRM,
     CANOPUS_MANAGER_EVENT_CANCEL,
     CANOPUS_MANAGER_EVENT_ACTIVATE,
+    /* Retained for numeric compatibility; manual inbox scan removed. */
     CANOPUS_MANAGER_EVENT_SCAN,
     CANOPUS_MANAGER_EVENT_OPEN_UI,
     CANOPUS_MANAGER_EVENT_EXIT_SAFE_KEEP,
     CANOPUS_MANAGER_EVENT_EXIT_SAFE_DISABLE,
+    CANOPUS_MANAGER_EVENT_SHOW_DEVICE_INFO,
     CANOPUS_MANAGER_EVENT_OPEN_MODULE_BASE = 0x100u,
 };
 

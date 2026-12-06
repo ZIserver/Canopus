@@ -4,7 +4,7 @@
  * firmware : 3.1.35 (Oct 10 2026 16:23:30)
  * sha256   : 03e838857f68a98688173053c19990571c44a561cbb90d92a7fa798c85a32522
  * revision : 1
- * input_digest: 764ce6c306d28e96
+ * input_digest: 8b849bed85b9354f
  * STATIC TEST ABI: restricted STATIC_RECOVERED records are
 * emitted as addresses for loader bring-up. This is not an
 * approval and must not be shipped as a production artifact.
@@ -970,6 +970,11 @@ static inline void * canopus_fw_miwear_font_create(int a0, int16_t a1) {
 typedef int (*canopus_fw_watchface_manager_delete_watchface_fn)(const char *);
 static inline int canopus_fw_watchface_manager_delete_watchface(const char * a0) {
     return ((canopus_fw_watchface_manager_delete_watchface_fn)(uintptr_t)0x0c45e525)(a0);
+}
+
+typedef void * (*canopus_fw_launcher_order_alloc_fn)(void *);
+static inline void * canopus_fw_launcher_order_alloc(void * a0) {
+    return ((canopus_fw_launcher_order_alloc_fn)(uintptr_t)0x0c28b309)(a0);
 }
 
 /* ---- excluded symbols ----

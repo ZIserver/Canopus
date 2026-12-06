@@ -4,7 +4,7 @@
 // firmware : 3.1.35 (Oct 10 2026 16:23:30)
 // sha256   : 03e838857f68a98688173053c19990571c44a561cbb90d92a7fa798c85a32522
 // revision : 1
-// input_digest: 764ce6c306d28e96
+// input_digest: 8b849bed85b9354f
 //
 // All firmware calls are `unsafe`; safe wrappers exist only
 // where the ABI and ownership have been proven (architecture §12.1).
@@ -783,6 +783,9 @@ pub const CANOPUS_FW_SPORT_TITLEBAR_DISPATCH_CALLABLE: usize = canopus_thumb_cal
 /// Recovered `watchface_manager_delete_watchface` at 0x0c45e524. Thumb callable address 0x0c45e525.
 pub const CANOPUS_FW_WATCHFACE_MANAGER_DELETE_WATCHFACE_CALLABLE: usize = canopus_thumb_callable(0x0c45e525usize);
 
+/// Recovered `launcher_order_alloc` at 0x0c28b308. Thumb callable address 0x0c28b309.
+pub const CANOPUS_FW_LAUNCHER_ORDER_ALLOC_CALLABLE: usize = canopus_thumb_callable(0x0c28b309usize);
+
 // ---- excluded symbols ----
 // app_install: restricted - not exported until context/ownership approved
 // app_launcher_add: restricted - not exported until context/ownership approved
@@ -871,6 +874,7 @@ pub const CANOPUS_FW_WATCHFACE_MANAGER_DELETE_WATCHFACE_CALLABLE: usize = canopu
 // l2cap_send_handler: restricted - not exported until context/ownership approved
 // l2cap_unregister_psm_handler: restricted - not exported until context/ownership approved
 // launcher_load_app_info: restricted - not exported until context/ownership approved
+// launcher_order_alloc: restricted - not exported until context/ownership approved
 // launcher_page_insert_icon: restricted - not exported until context/ownership approved
 // launcher_reset_order_info: restricted - not exported until context/ownership approved
 // legacy_advertising_start: restricted - not exported until context/ownership approved

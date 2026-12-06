@@ -50,13 +50,22 @@ cd "$ROOT"
 if [ "$PROD_FAMILY" = xiaomi-band-11 ]; then
     "$CANOPUS_BIN" target generate "$TARGET_ID" --targets-dir "$ROOT/targets"
 fi
-# Staged Kmem loader targets (Band 9 family): materialize the exact inode /
-# MPU / allocator addresses the platform and stage1/stage2 compile against.
-if [ -f "$PACK_DIR/loader/bootstrap.toml" ]; then
+if [ -f "$PACK_DIR/loader/owned.toml" ]; then
+    python3 "$ROOT/scripts/build_o66_installer.py" --platform-config \
+        "$TARGET_ID" "$OUT/canopus_band9_loader_config.h"
+elif [ -f "$PACK_DIR/loader/bootstrap.toml" ]; then
     python3 "$ROOT/scripts/generate_band9_loader_config.py" \
         --profile "$PACK_DIR/loader/bootstrap.toml" \
         --target-toml "$PACK_DIR/target.toml" \
         --header "$OUT/canopus_band9_loader_config.h"
+fi
+
+# The 2026-12 upstream refactor pushes the Band 9 v8 Supervisor past the
+# 133,120-byte build budget at -Os (136,652 B measured); -Oz measures
+# 132,004 B and the verifier still PASSes. Keep the smaller setting for this
+# family so a plain `CANOPUS_TARGET=xiaomi-band-9-3.1.35` build reproduces it.
+if [ "$PROD_FAMILY" = xiaomi-band-9 ]; then
+    CANOPUS_SUP_OPT=${CANOPUS_SUP_OPT:--Oz}
 fi
 
 echo "[1/3] compile supervisor (Cortex-M33 Thumb soft-float)"
@@ -76,13 +85,17 @@ TARGET_FLAGS="--target=arm-none-eabi -mcpu=cortex-m33 -mthumb -mfloat-abi=soft \
 case "$TARGET_ID" in
     xiaomi-band-9-pro-3.1.190)
         TARGET_FLAGS="$TARGET_FLAGS -DCANOPUS_MGR_APPINFO_190 -DCANOPUS_MGR_SCREEN_WIDTH=336 -DCANOPUS_MGR_TITLE_USER_DATA -DCANOPUS_MGR_PAGE_ROOT_SLOT=0x2c -DCANOPUS_MGR_TEXT_FONT_PROP=0x57" ;;
-    xiaomi-band-10-3.1.28)
+    xiaomi-band-10-3.1.28|xiaomi-band-10-3.1.33)
         TARGET_FLAGS="$TARGET_FLAGS -DCANOPUS_MGR_APPINFO_1028 -DCANOPUS_MGR_SCREEN_WIDTH=212" ;;
     xiaomi-band-9-3.1.32)
         TARGET_FLAGS="$TARGET_FLAGS -DCANOPUS_MGR_SCREEN_WIDTH=192 -DCANOPUS_MGR_TITLE_PLAIN -DCANOPUS_MGR_PAGE_ROOT_SLOT=0x2c -DCANOPUS_MGR_TEXT_FONT_PROP=0x57" ;;
     xiaomi-band-9-3.1.35)
         TARGET_FLAGS="$TARGET_FLAGS -DCANOPUS_MGR_SCREEN_WIDTH=192 -DCANOPUS_MGR_TITLE_PLAIN -DCANOPUS_MGR_PAGE_ROOT_SLOT=0x2c -DCANOPUS_MGR_TEXT_FONT_PROP=0x57" ;;
 esac
+
+if [ -f "$PACK_DIR/loader/owned.toml" ]; then
+    TARGET_FLAGS="$TARGET_FLAGS -DCANOPUS_SUP_OWNED_BOOTSTRAP"
+fi
 
 INC="-I$OUT -I$ROOT/sdk/c -I$ROOT/runtime/lifecycle -I$ROOT/runtime/resources \
   -I$ROOT/runtime/diagnostics -I$ROOT/runtime/control -I$ROOT/runtime/module \
@@ -127,6 +140,7 @@ for s in \
     manager/service/canopus_supervisor_l2.c \
     manager/service/canopus_supervisor_module.c \
     manager/service/canopus_supervisor_platform.c \
+    manager/service/canopus_supervisor_quickapp.c \
     manager/protocol/canopus_protocol.c \
     manager/client/canopus_client.c \
     manager/package/canopus_installer_bundle.c \
@@ -161,6 +175,8 @@ for s in \
     # flash-HAL writer enabled, Band 11 4.100.155/.179 exceed their file budget otherwise.
     [ "$s" != manager/service/canopus_supervisor_boot.c ] || SOURCE_FLAGS="-Oz"
     [ "$s" != manager/service/canopus_supervisor_platform.c ] || SOURCE_FLAGS="-Oz"
+    # The Band 10 platform and runtime fit the existing file/resident budgets at -Oz
+    [ "$PROD_FAMILY" != xiaomi-band-10 ] || SOURCE_FLAGS="-Oz"
     $CC $TARGET_FLAGS $SOURCE_FLAGS $INC -c "$ROOT/$s" -o "$OUT/${base%.c}.o"
 done
 
@@ -175,6 +191,7 @@ ld.lld -r -T "$ROOT/scripts/canopus_supervisor_sections.ld" \
     "$OUT/canopus_supervisor_l2.o" \
     "$OUT/canopus_supervisor_module.o" \
     "$OUT/canopus_supervisor_platform.o" \
+    "$OUT/canopus_supervisor_quickapp.o" \
     "$OUT/canopus_protocol.o" \
     "$OUT/canopus_client.o" \
     "$OUT/canopus_installer_bundle.o" \
@@ -255,12 +272,22 @@ cp "$OUT/canopus_supervisor.elf" "$TARGET_STAGE"
 if [ "$PROD_FAMILY" = xiaomi-band-11 ]; then
     python3 "$ROOT/scripts/build_band11_installer.py" --target "$TARGET_ID" --supervisor "$OUT/canopus_supervisor.elf" \
         --output-dir "${CANOPUS_BAND11_OUTPUT_DIR:-$PROD_FAMILY_STAGE}"
+elif [ -f "$PACK_DIR/loader/owned.toml" ]; then
+    python3 "$ROOT/scripts/build_o66_installer.py" "$TARGET_ID" "$OUT/canopus_supervisor.elf" "$PROD_FAMILY_STAGE"
 elif [ "$IS_STAGED_LOADER" = 1 ]; then
     CANOPUS_INSTALLER_STAGE_ROOT="$PROD_FAMILY_STAGE" \
         sh "$ROOT/scripts/build_band9_bootstrap.sh" "$TARGET_ID" "$OUT"
+    if [ "$PROD_FAMILY" = redmi-watch ]; then
+        python3 "$ROOT/scripts/build_redmi_watch_installer.py" --output-dir "$PROD_FAMILY_STAGE"
+    elif [ "$PROD_FAMILY" = xiaomi-band-9-pro ]; then
+        python3 "$ROOT/scripts/build_band9_pro_installer.py" --output-dir "$PROD_FAMILY_STAGE"
+    fi
     echo "staged canopus-installer-prod/$PROD_FAMILY/ (main.lua + stage1/stage2/profile/supervisor)"
 else
     mkdir -p "$PROD_FAMILY_STAGE"
+    if [ "$PROD_FAMILY" = xiaomi-band-10-pro ]; then
+        python3 "$ROOT/scripts/build_band10_pro_installer.py" --output-dir "$PROD_FAMILY_STAGE"
+    fi
     PROD_TARGET_STAGE="$PROD_FAMILY_STAGE/canopus_supervisor-$TARGET_ID.bin"
     cp "$OUT/canopus_supervisor.elf" "$PROD_TARGET_STAGE"
     python3 "$ROOT/scripts/generate_boot_config.py" "$TARGET_ID" "$PROD_FAMILY_STAGE/canopus_boot-$TARGET_ID.bin" --payload

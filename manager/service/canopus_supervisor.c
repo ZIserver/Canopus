@@ -45,6 +45,23 @@ static void sup_clear_slot(struct canopus_supervisor_v1 *sup, int slot)
 static int sup_find_slot_by_id(const struct canopus_supervisor_v1 *sup,
                                const char *token);
 
+static int sup_verify_previous(struct canopus_supervisor_v1 *sup,
+                               const struct canopus_sup_module_v1 *m,
+                               uint32_t *version, uint32_t *lifecycle)
+{
+    const struct canopus_sup_platform_v1 *pf = sup->platform;
+    if (!m->previous_gen || !pf || !pf->gen_verify) return -1;
+    return pf->gen_verify(sup->platform_cookie, (const char *)m->module_id,
+                          m->previous_gen - 1u, version, lifecycle);
+}
+
+static void sup_swap_generations(struct canopus_sup_module_v1 *m)
+{
+    uint8_t active = m->active_gen;
+    m->active_gen = m->previous_gen - 1u;
+    m->previous_gen = active + 1u;
+}
+
 /* Public flags mirror the on-disk generation state. */
 static void sup_refresh_flags(struct canopus_supervisor_v1 *sup, uint32_t slot)
 {
@@ -52,9 +69,9 @@ static void sup_refresh_flags(struct canopus_supervisor_v1 *sup, uint32_t slot)
     const struct canopus_sup_platform_v1 *pf = sup->platform;
     m->flags = 0u;
     if (m->state == 0u) return;
-    if (pf != 0 && pf->gen_exists != 0 &&
+    if (m->previous_gen && pf != 0 && pf->gen_exists != 0 &&
         pf->gen_exists(sup->platform_cookie, (const char *)m->module_id,
-                       (uint32_t)(m->active_gen ^ 1u)) > 0) {
+                       m->previous_gen - 1u) > 0) {
         m->flags |= CANOPUS_SUP_FLAG_HAS_PREV;
     }
     if (m->pending_switch) m->flags |= CANOPUS_SUP_FLAG_UPDATE_PENDING;
@@ -78,18 +95,18 @@ static int sup_try_load_slot(struct canopus_supervisor_v1 *sup, uint32_t slot)
 static int sup_load_slot(struct canopus_supervisor_v1 *sup, uint32_t slot)
 {
     struct canopus_sup_module_v1 *m = &sup->modules[slot];
-    const struct canopus_sup_platform_v1 *pf = sup->platform;
     uint32_t version;
     uint32_t lifecycle;
     uint32_t switched = m->just_switched;
     int st = sup_try_load_slot(sup, slot);
+    /* A descriptor registered by the loader still needs to activate. */
+    if (st == CANOPUS_STATE_READY) return st;
     m->just_switched = 0u;
-    if (st >= 0 || !switched || pf->gen_verify == 0) return st;
-    if (pf->gen_verify(sup->platform_cookie, (const char *)m->module_id,
-                       (uint32_t)(m->active_gen ^ 1u), &version, &lifecycle) != 0) {
+    if (st >= 0 || !switched) return st;
+    if (sup_verify_previous(sup, m, &version, &lifecycle) != 0) {
         return st;
     }
-    m->active_gen ^= 1u;
+    sup_swap_generations(m);
     m->pending_switch = 0u;
     m->version = version;
     m->lifecycle_class = lifecycle;
@@ -108,7 +125,6 @@ static int sup_apply_pending_switches(struct canopus_supervisor_v1 *sup)
 {
     uint32_t i;
     int changed = 0;
-    const struct canopus_sup_platform_v1 *pf = sup->platform;
     for (i = 0u; i < CANOPUS_SUP_MODULE_SLOTS; i++) {
         struct canopus_sup_module_v1 *m = &sup->modules[i];
         uint32_t version;
@@ -116,12 +132,9 @@ static int sup_apply_pending_switches(struct canopus_supervisor_v1 *sup)
         if (m->state == 0u || !m->pending_switch) continue;
         m->pending_switch = 0u;
         changed = 1;
-        if (pf->gen_verify != 0 &&
-            pf->gen_verify(sup->platform_cookie, (const char *)m->module_id,
-                           (uint32_t)(m->active_gen ^ 1u), &version,
-                           &lifecycle) == 0 &&
+        if (sup_verify_previous(sup, m, &version, &lifecycle) == 0 &&
             lifecycle <= CANOPUS_LIFECYCLE_PATCH_REBOOT_REQUIRED) {
-            m->active_gen ^= 1u;
+            sup_swap_generations(m);
             m->version = version;
             m->lifecycle_class = lifecycle;
             m->activation_error = 0u;
@@ -183,23 +196,36 @@ static uint32_t sup_activate_module(struct canopus_supervisor_v1 *sup,
         sup->error_code = CANOPUS_SUP_ERR_BAD_SLOT;
         return CANOPUS_RESULT_DISALLOWED;
     }
-    if (module->descriptor == 0 || module->descriptor->activate == 0) {
-        canopus_supervisor_release_services(sup, (uint32_t)(module - sup->modules));
-        module->state = CANOPUS_STATE_FAILED;
-        module->activation_error =
-            (uint32_t)CANOPUS_SUP_ERR_DESCRIPTOR_MISSING;
-        sup->error_code = CANOPUS_SUP_ERR_DESCRIPTOR_MISSING;
-        return CANOPUS_RESULT_FAILED;
-    }
-    activate_rc = module->descriptor->activate(
-        canopus_supervisor_context(sup, (uint32_t)(module - sup->modules)));
+    activate_rc = module->descriptor == 0 || module->descriptor->activate == 0
+        ? CANOPUS_SUP_ERR_DESCRIPTOR_MISSING
+        : module->descriptor->activate(
+              canopus_supervisor_context(sup, (uint32_t)(module - sup->modules)));
     if (activate_rc != 0) {
-        canopus_supervisor_release_services(sup, (uint32_t)(module - sup->modules));
+        uint32_t slot = (uint32_t)(module - sup->modules);
+        uint32_t version, lifecycle;
+        canopus_supervisor_release_services(sup, slot);
         module->state = CANOPUS_STATE_FAILED;
+        module->activation_failed = 1u;
         module->activation_error = (uint32_t)activate_rc;
-        sup->error_code = CANOPUS_SUP_ERR_ACTIVATE;
+        sup->error_code = activate_rc == CANOPUS_SUP_ERR_DESCRIPTOR_MISSING
+            ? CANOPUS_SUP_ERR_DESCRIPTOR_MISSING : CANOPUS_SUP_ERR_ACTIVATE;
+        if (module->just_switched &&
+            sup_verify_previous(sup, module, &version, &lifecycle) == 0 &&
+            module_lifecycle_ok(lifecycle)) {
+            /* The failed image is still resident. Select the verified older
+             * image on disk and let the next boot load it into a clean process. */
+            sup_swap_generations(module);
+            module->pending_switch = 0u;
+            module->version = version;
+            module->lifecycle_class = lifecycle;
+            module->starts = 0u;
+            module->activation_error = (uint32_t)CANOPUS_SUP_ERR_UPDATE_FALLBACK;
+            sup_refresh_flags(sup, slot);
+        }
+        module->just_switched = 0u;
         return CANOPUS_RESULT_FAILED;
     }
+    module->just_switched = 0u;
     module->state =
         module->lifecycle_class == CANOPUS_LIFECYCLE_REMOVABLE
             ? CANOPUS_STATE_ACTIVE : CANOPUS_STATE_BOOT_RESIDENT;
@@ -285,17 +311,14 @@ static void sup_mark_stable(struct canopus_supervisor_v1 *sup,
 static void sup_handle_unstable(struct canopus_supervisor_v1 *sup, uint32_t slot)
 {
     struct canopus_sup_module_v1 *m = &sup->modules[slot];
-    const struct canopus_sup_platform_v1 *pf = sup->platform;
     uint32_t version;
     uint32_t lifecycle;
     m->starts = 0u;
     canopus_supervisor_record_crash(sup);
     sup->failing_module_id = slot + 1u;
-    if (pf->gen_verify != 0 &&
-        pf->gen_verify(sup->platform_cookie, (const char *)m->module_id,
-                       (uint32_t)(m->active_gen ^ 1u), &version, &lifecycle) == 0 &&
+    if (sup_verify_previous(sup, m, &version, &lifecycle) == 0 &&
         version < m->version && lifecycle <= CANOPUS_LIFECYCLE_PATCH_REBOOT_REQUIRED) {
-        m->active_gen ^= 1u;
+        sup_swap_generations(m);
         m->version = version;
         m->lifecycle_class = lifecycle;
         m->activation_error = (uint32_t)CANOPUS_SUP_ERR_UPDATE_FALLBACK;
@@ -342,7 +365,6 @@ static int sup_start_module(struct canopus_supervisor_v1 *sup, uint32_t slot)
     m->state = (uint32_t)st;
     if (st == CANOPUS_STATE_READY &&
         sup_activate_module(sup, m) != CANOPUS_RESULT_COMPLETED) {
-        m->starts = 0u;
         return -1;
     }
     if (pf->monotonic_ms == 0) {
@@ -539,7 +561,6 @@ static int sup_safe_mode_allows(const struct canopus_supervisor_v1 *sup,
         return 1;
     case CANOPUS_SUP_CMD_ENABLE:
     case CANOPUS_SUP_CMD_UPDATE:
-    case CANOPUS_SUP_CMD_SCAN:
     case CANOPUS_SUP_CMD_ACTIVATE:
         return 0; /* activation is never allowed in safe mode */
     default:
@@ -558,18 +579,17 @@ static uint32_t sup_plan_rollback(struct canopus_supervisor_v1 *sup, uint32_t sl
         module->pending_switch = 0u;
         return CANOPUS_RESULT_COMPLETED;
     }
-    if (pf == 0 || pf->gen_exists == 0 || pf->gen_verify == 0) {
+    if (!module->previous_gen || pf == 0 || pf->gen_exists == 0 || pf->gen_verify == 0) {
         sup->error_code = CANOPUS_SUP_ERR_NO_PREV;
         return CANOPUS_RESULT_DISALLOWED;
     }
     exists = pf->gen_exists(sup->platform_cookie, (const char *)module->module_id,
-                            (uint32_t)(module->active_gen ^ 1u));
+                            module->previous_gen - 1u);
     if (exists <= 0) {
         sup->error_code = CANOPUS_SUP_ERR_NO_PREV;
         return exists == 0 ? CANOPUS_RESULT_DISALLOWED : CANOPUS_RESULT_FAILED;
     }
-    if (pf->gen_verify(sup->platform_cookie, (const char *)module->module_id,
-                       (uint32_t)(module->active_gen ^ 1u), &version, &lifecycle) != 0) {
+    if (sup_verify_previous(sup, module, &version, &lifecycle) != 0) {
         sup->error_code = CANOPUS_SUP_ERR_NO_PREV;
         return CANOPUS_RESULT_FAILED;
     }
@@ -596,72 +616,21 @@ static uint32_t sup_dispatch(struct canopus_supervisor_v1 *sup, uint32_t op,
         break;
 
     case CANOPUS_SUP_CMD_INSTALL: {
-        uint32_t previous_occupied = 0u;
-        uint32_t previous_count = sup->module_count;
-        uint32_t i;
-        int update_slot = stage_arg != 0 ? sup_find_slot_by_id(sup, stage_arg) : -1;
-        struct canopus_sup_module_v1 previous_update;
         int staged = -1;
-        if (update_slot >= 0) {
-            canopus_memcpy(&previous_update, &sup->modules[update_slot],
-                           sizeof(previous_update));
-        }
-        for (i = 0u; i < CANOPUS_SUP_MODULE_SLOTS; i++) {
-            if (sup->modules[i].state != 0u) previous_occupied |= 1u << i;
-        }
-        if (stage_arg == 0 && arg0 > 2u) {
-            rc = CANOPUS_RESULT_FAILED;
-        } else if (sup->platform && sup->platform->stage_package) {
+        if (sup->platform && sup->platform->stage_package &&
+            (stage_arg != 0 || arg0 <= 2u)) {
             staged = sup->platform->stage_package(sup->platform_cookie,
                                                   stage_arg, arg0);
-            /* A platform may already have recorded a specific code (for
-             * example a duplicate/downgrade rejection). -1 is the generic
-             * failure and falls through to CANOPUS_SUP_ERR_STAGE below. */
-            if (staged < -1 && sup->error_code == CANOPUS_SUP_ERR_NONE) {
-                sup->error_code = (uint32_t)staged;
-            }
-            rc = staged < 0 ? CANOPUS_RESULT_FAILED
-                 : staged == 1 ? CANOPUS_RESULT_REBOOT_REQUIRED
-                               : CANOPUS_RESULT_COMPLETED;
-        } else {
-            rc = CANOPUS_RESULT_FAILED;
         }
-        /* §16.4: the registry is written on every slot change, INSTALL
-         * included. A freshly installed (disabled) module must survive a
-         * reboot even before it is ever enabled; otherwise "install then
-         * reboot" silently loses it. Persist immediately after staging. */
-        if (rc == CANOPUS_RESULT_COMPLETED ||
-            rc == CANOPUS_RESULT_REBOOT_REQUIRED) {
+        if (staged >= 0 && stage_arg == 0 && !sup->registry_restore_failed) {
             int persist_rc = canopus_supervisor_save_registry(sup);
-            if (persist_rc != 0) {
-                if (staged == 1 && update_slot >= 0) {
-                    canopus_memcpy(&sup->modules[update_slot], &previous_update,
-                                   sizeof(previous_update));
-                }
-                for (i = 0u; i < CANOPUS_SUP_MODULE_SLOTS; i++) {
-                    if ((previous_occupied & (1u << i)) == 0u &&
-                        sup->modules[i].state != 0u) {
-                        canopus_memset(&sup->modules[i], 0,
-                                       sizeof(sup->modules[i]));
-                    }
-                }
-                sup->module_count = previous_count;
-                sup->error_code = persist_rc;
-                rc = CANOPUS_RESULT_FAILED;
-            }
+            if (persist_rc != 0) staged = persist_rc;
         }
-        if (rc == CANOPUS_RESULT_FAILED &&
-            sup->error_code == CANOPUS_SUP_ERR_NONE) {
-            sup->error_code = CANOPUS_SUP_ERR_STAGE;
-        }
-        if (rc == CANOPUS_RESULT_COMPLETED || rc == CANOPUS_RESULT_REBOOT_REQUIRED) {
-            for (i = 0u; i < CANOPUS_SUP_MODULE_SLOTS; i++) {
-                if (((previous_occupied & (1u << i)) == 0u && sup->modules[i].state != 0u) ||
-                    (staged == 1 && (int32_t)i == update_slot)) {
-                    canopus_supervisor_module_changed(sup, i);
-                }
-            }
-        }
+        if (staged < 0 && !sup->error_code)
+            sup->error_code = staged < -1 ? staged : CANOPUS_SUP_ERR_STAGE;
+        rc = staged < 0 ? CANOPUS_RESULT_FAILED
+             : staged == 1 ? CANOPUS_RESULT_REBOOT_REQUIRED
+                           : CANOPUS_RESULT_COMPLETED;
         break;
     }
 
@@ -691,6 +660,11 @@ static uint32_t sup_dispatch(struct canopus_supervisor_v1 *sup, uint32_t op,
         switch (op) {
         case CANOPUS_SUP_CMD_ENABLE:
             sup->modules[slot].intent = CANOPUS_SUP_INTENT_ENABLED;
+            if (sup->modules[slot].activation_failed) {
+                sup->modules[slot].state = CANOPUS_STATE_FAILED;
+                rc = CANOPUS_RESULT_REBOOT_REQUIRED;
+                break;
+            }
             sup->modules[slot].state = CANOPUS_STATE_ENABLED;
             sup->modules[slot].starts = 0u;
             if ((int32_t)sup->modules[slot].activation_error == CANOPUS_SUP_ERR_UNSTABLE ||
@@ -743,6 +717,10 @@ static uint32_t sup_dispatch(struct canopus_supervisor_v1 *sup, uint32_t op,
             break;
         }
         module = &sup->modules[slot];
+        if (module->activation_failed && module->intent == CANOPUS_SUP_INTENT_ENABLED) {
+            rc = CANOPUS_RESULT_REBOOT_REQUIRED;
+            break;
+        }
         /* A disable/enable round trip rewrites the state word while the code
          * stays resident (enable never unloads), so the record reads ENABLED
          * for a module that is already running. Loading it again fails with
@@ -820,10 +798,6 @@ static uint32_t sup_dispatch(struct canopus_supervisor_v1 *sup, uint32_t op,
         }
         break;
 
-    case CANOPUS_SUP_CMD_SCAN:
-        rc = canopus_supervisor_scan_packages(sup);
-        break;
-
     case CANOPUS_SUP_CMD_OPEN_MANAGER:
         rc = (sup->platform != 0 && sup->platform->open_manager != 0)
                  ? (sup->platform->open_manager(sup->platform_cookie) == 0
@@ -854,6 +828,7 @@ static uint32_t sup_dispatch(struct canopus_supervisor_v1 *sup, uint32_t op,
         uint32_t previous_unfinished = sup->boot_unfinished;
         uint32_t previous_state = sup->boot_state;
         uint32_t previous_exit = sup->exit_pending;
+        uint8_t previous_restore_failed = sup->registry_restore_failed;
         uint32_t i;
         int persist_rc;
         if (!sup->safe_mode) {
@@ -895,6 +870,7 @@ static uint32_t sup_dispatch(struct canopus_supervisor_v1 *sup, uint32_t op,
         sup->crash_counter = 0u;
         sup->boot_unfinished = 0u;
         sup->boot_state = CANOPUS_BOOT_OK;
+        sup->registry_restore_failed = 0u;
         persist_rc = canopus_supervisor_save_registry(sup);
         if (persist_rc == 0) {
             for (i = 0u; i < CANOPUS_SUP_MODULE_SLOTS; i++) {
@@ -922,6 +898,7 @@ static uint32_t sup_dispatch(struct canopus_supervisor_v1 *sup, uint32_t op,
         sup->boot_unfinished = previous_unfinished;
         sup->boot_state = previous_state;
         sup->exit_pending = previous_exit;
+        sup->registry_restore_failed = previous_restore_failed;
         break;
     }
 
@@ -1053,8 +1030,6 @@ static uint32_t v2_to_sup_cmd(uint32_t cmd)
         return CANOPUS_SUP_CMD_EXIT_SAFE_MODE;
     case CANOPUS_CMD_ACTIVATE:
         return CANOPUS_SUP_CMD_ACTIVATE;
-    case CANOPUS_CMD_SCAN:
-        return CANOPUS_SUP_CMD_SCAN;
     case CANOPUS_CMD_NATIVE_STAGE:
         return CANOPUS_SUP_CMD_INSTALL;
     case CANOPUS_CMD_RESTORE_AFTER_BOOT:
@@ -1382,7 +1357,7 @@ static uint32_t render_v2_query_payload(
         put_wire_u32(out, 20u, sup->safe_mode_reason);
         put_wire_u32(out, 24u, (uint32_t)sup->error_code);
         put_wire_u32(out, 28u, sup->flags);
-        put_wire_u32(out, 32u, sup->scan_summary);
+        put_wire_u32(out, 32u, 0u);
         if (sup->platform != 0 && sup->platform->target_id != 0) {
             canopus_memcpy(out + 36u, sup->platform->target_id,
                 canopus_strnlen(sup->platform->target_id, 47u));
@@ -1440,7 +1415,7 @@ int canopus_supervisor_render_status(const struct canopus_supervisor_v1 *sup,
     PUT32(24, sup->pending_state);
     PUT32(28, sup->flags);
     PUT32(32, sup->error_code);
-    PUT32(CANOPUS_SUP_STATUS_SCAN_OFF, sup->scan_summary);
+    PUT32(CANOPUS_SUP_STATUS_SCAN_OFF, 0u);
     /* CAN-P1-003: snapshot begin read once; the end is re-read after the
      * payload so a concurrent mutation leaves begin != end (or odd). */
     seq_begin = sup->snap.sequence;
@@ -1554,6 +1529,12 @@ int32_t canopus_supervisor_installer_write(struct canopus_supervisor_v1 *sup,
         sizeof(diagnostic), sup->installer_response, sizeof(sup->installer_response));
     if (encoded != (int)sizeof(sup->installer_response)) return -1;
     sup->installer_response_len = (uint32_t)encoded;
+    if ((resp.result_state == CANOPUS_RESULT_COMPLETED ||
+         resp.result_state == CANOPUS_RESULT_REBOOT_REQUIRED) &&
+        sup->platform && sup->platform->finish_installer) {
+        sup->platform->finish_installer(sup->platform_cookie,
+            (const char *)buffer + offset);
+    }
     return (int32_t)count;
 }
 
@@ -1676,10 +1657,19 @@ int32_t canopus_supervisor_native_app_id(struct canopus_supervisor_v1 *sup,
 {
     struct canopus_sup_module_v1 *module;
     uint32_t id, i;
+    uint8_t previous_id;
     if (sup == 0 || slot >= CANOPUS_SUP_MODULE_SLOTS ||
         sup->modules[slot].state == 0u) return CANOPUS_SVC_ERR_STATE;
     module = &sup->modules[slot];
-    if (module->native_app_id != 0u) return module->native_app_id;
+    if (module->native_app_id != 0u) {
+        if (sup->platform == 0 || sup->platform->native_app_id_in_use == 0)
+            return module->native_app_id;
+        int used = sup->platform->native_app_id_in_use(sup->platform_cookie,
+                                                       module->native_app_id);
+        if (used < 0) return CANOPUS_SVC_ERR_STATE;
+        if (used == 0) return module->native_app_id;
+    }
+    previous_id = module->native_app_id;
     for (id = CANOPUS_SUP_NATIVE_APP_FIRST_ID;
          id < CANOPUS_SUP_NATIVE_APP_FIRST_ID + CANOPUS_SUP_NATIVE_APP_IDS; id++) {
         for (i = 0u; i < CANOPUS_SUP_MODULE_SLOTS; i++) {
@@ -1694,7 +1684,7 @@ int32_t canopus_supervisor_native_app_id(struct canopus_supervisor_v1 *sup,
         module->native_app_id = (uint8_t)id;
         if (canopus_supervisor_save_registry(sup) != 0) {
             /* No firmware publication may precede durable ownership. */
-            module->native_app_id = 0u;
+            module->native_app_id = previous_id;
             return CANOPUS_SVC_ERR_IO;
         }
         return (int32_t)id;
@@ -1750,8 +1740,11 @@ static int sup_publish_native_apps(struct canopus_supervisor_v1 *sup,
 publication_result:
         if (rc != 0) {
             module->activation_error = (uint32_t)rc;
+            if (sup->error_code == CANOPUS_SUP_ERR_NONE) {
+                sup->error_code = (uint32_t)rc;
+            }
             failed = -1;
-        } else {
+        } else if ((int32_t)previous_error != CANOPUS_SUP_ERR_UPDATE_FALLBACK) {
             module->activation_error = 0u;
         }
         if (module->activation_error != previous_error) {
@@ -1821,7 +1814,10 @@ int canopus_supervisor_stage_token(struct canopus_supervisor_v1 *sup,
     const struct canopus_sup_platform_v1 *pf;
     uint32_t version;
     uint32_t lifecycle;
-    int slot;
+    int slot, fresh, rc;
+    uint32_t gen = 0u;
+    uint8_t previous_gen = 0u, pending = 0u;
+    struct canopus_sup_module_v1 *module;
 
     if (sup == 0 || token == 0 || sup->platform == 0 || canopus_supervisor_bus_dispatching()) return -1;
     pf = sup->platform;
@@ -1836,111 +1832,56 @@ int canopus_supervisor_stage_token(struct canopus_supervisor_v1 *sup,
         return -1;
     }
     slot = sup_find_slot_by_id(sup, token);
-    if (slot < 0) {
-        int added;
-        if (pf->stage_commit(sup->platform_cookie, token, 0u) != 0) {
-            sup->error_code = CANOPUS_SUP_ERR_STAGE_MOVE;
+    fresh = slot < 0;
+    if (fresh) {
+        slot = canopus_supervisor_add_module(sup, lifecycle, version, token);
+        if (slot < 0) return -1;
+    }
+    module = &sup->modules[slot];
+    if (!fresh) {
+        if (module->state == CANOPUS_STATE_REMOVE_PENDING) {
+            sup->error_code = CANOPUS_SUP_ERR_BAD_SLOT;
             return -1;
         }
-        added = canopus_supervisor_add_module(sup, lifecycle, version, token);
-        if (added < 0) {
-            if (sup->error_code == CANOPUS_SUP_ERR_NONE) {
-                sup->error_code = CANOPUS_SUP_ERR_STAGE_REGISTER;
-            }
+        uint32_t installed = module->version;
+        uint32_t queued, queued_class;
+        if (module->pending_switch &&
+            sup_verify_previous(sup, module, &queued, &queued_class) == 0 && queued > installed)
+            installed = queued;
+        if (version <= installed) {
+            sup->error_code = version == installed
+                                  ? CANOPUS_SUP_ERR_STAGE_DUPLICATE
+                                  : CANOPUS_SUP_ERR_STAGE_DOWNGRADE;
             return -1;
         }
-        sup_refresh_flags(sup, (uint32_t)added);
-        return 0;
+        previous_gen = module->previous_gen;
+        pending = module->pending_switch;
+        /* A failed registry save or power cut must leave both generations
+         * referenced by the old registry intact. Write into the spare slot. */
+        while (gen == module->active_gen || gen + 1u == previous_gen) gen++;
     }
-    if (sup->modules[slot].state == CANOPUS_STATE_REMOVE_PENDING) {
-        sup->error_code = CANOPUS_SUP_ERR_BAD_SLOT;
+    rc = pf->stage_commit(sup->platform_cookie, token, gen);
+    if (rc != 0) {
+        rc = CANOPUS_SUP_ERR_STAGE_MOVE;
+    } else {
+        if (!fresh) {
+            module->previous_gen = gen + 1u;
+            module->pending_switch = 1u;
+        }
+        rc = canopus_supervisor_save_registry(sup);
+    }
+    if (rc != 0) {
+        if (fresh) sup_clear_slot(sup, slot);
+        else {
+            module->previous_gen = previous_gen;
+            module->pending_switch = pending;
+        }
+        sup->error_code = rc == -1 ? CANOPUS_SUP_ERR_REGISTRY : rc;
         return -1;
     }
-    if (version <= sup->modules[slot].version) {
-        sup->error_code = version == sup->modules[slot].version
-                              ? CANOPUS_SUP_ERR_STAGE_DUPLICATE
-                              : CANOPUS_SUP_ERR_STAGE_DOWNGRADE;
-        return -1;
-    }
-    if (pf->stage_commit(sup->platform_cookie, token,
-                         (uint32_t)(sup->modules[slot].active_gen ^ 1u)) != 0) {
-        sup->error_code = CANOPUS_SUP_ERR_STAGE_MOVE;
-        return -1;
-    }
-    sup->modules[slot].pending_switch = 1u;
     sup_refresh_flags(sup, (uint32_t)slot);
-    return 1;
-}
-
-uint32_t canopus_supervisor_scan_packages(struct canopus_supervisor_v1 *sup)
-{
-    const struct canopus_sup_platform_v1 *pf;
-    uint32_t scanned = 0u, added = 0u, updated = 0u, failed = 0u;
-    uint32_t index;
-    uint32_t rc;
-    uint32_t last_error = CANOPUS_SUP_ERR_NONE;
-    uint32_t changed_slots = 0u;
-    char ids[CANOPUS_SUP_MODULE_SLOTS][CANOPUS_SUP_MODULE_ID_MAX];
-    uint32_t count = 0u;
-
-    if (sup == 0 || sup->platform == 0 || canopus_supervisor_bus_dispatching()) return CANOPUS_RESULT_FAILED;
-    pf = sup->platform;
-    if (pf->list_packages == 0) {
-        sup->error_code = CANOPUS_SUP_ERR_STAGE;
-        return CANOPUS_RESULT_FAILED;
-    }
-    while (count < CANOPUS_SUP_MODULE_SLOTS) {
-        int listed = pf->list_packages(sup->platform_cookie, count, ids[count]);
-        if (listed < 0) { sup->error_code = CANOPUS_SUP_ERR_STAGE; return CANOPUS_RESULT_FAILED; }
-        if (listed != 0) break;
-        count++;
-    }
-    for (index = 0u; index < count; index++) {
-        const char *id = ids[index];
-        int previous_slot = sup_find_slot_by_id(sup, id);
-        uint32_t previous_flags = previous_slot >= 0
-                                      ? sup->modules[previous_slot].flags : 0u;
-        int staged;
-        scanned++;
-        sup->error_code = CANOPUS_SUP_ERR_NONE;
-        staged = canopus_supervisor_stage_token(sup, id);
-        if (staged == 0 || staged == 1) {
-            int changed_slot = sup_find_slot_by_id(sup, id);
-            if (changed_slot >= 0 && (staged == 0 ||
-                sup->modules[changed_slot].flags != previous_flags)) {
-                changed_slots |= 1u << (uint32_t)changed_slot;
-            }
-        }
-        if (staged == 0) {
-            added++;
-        } else if (staged == 1) {
-            updated++;
-        } else if ((int32_t)sup->error_code != CANOPUS_SUP_ERR_STAGE_DUPLICATE &&
-                   (int32_t)sup->error_code != CANOPUS_SUP_ERR_STAGE_DOWNGRADE) {
-            failed++;
-            last_error = sup->error_code;
-        }
-    }
-    sup->error_code = last_error;
-#define SAT(v) ((v) > 255u ? 255u : (v))
-    sup->scan_summary = SAT(added) | (SAT(updated) << 8) | (SAT(failed) << 16) |
-                        (SAT(scanned) << 24);
-#undef SAT
-    rc = failed != 0u && added == 0u && updated == 0u ? CANOPUS_RESULT_FAILED
-         : updated != 0u ? CANOPUS_RESULT_REBOOT_REQUIRED
-                         : CANOPUS_RESULT_COMPLETED;
-    if (added != 0u || updated != 0u) {
-        int persist_rc = canopus_supervisor_save_registry(sup);
-        if (persist_rc != 0) {
-            sup->error_code = (uint32_t)persist_rc;
-            rc = CANOPUS_RESULT_FAILED;
-        }
-    }
-    for (index = 0u; index < CANOPUS_SUP_MODULE_SLOTS; index++) {
-        if ((changed_slots & (1u << index)) != 0u) canopus_supervisor_module_changed(sup, index);
-    }
-    canopus_supervisor_module_events_flush(sup);
-    return rc;
+    canopus_supervisor_module_changed(sup, (uint32_t)slot);
+    return fresh ? 0 : 1;
 }
 
 /* ---- CAN-P0-005 revision: next-boot registry persistence ------------ */
@@ -1971,7 +1912,8 @@ int canopus_supervisor_serialize_registry(struct canopus_supervisor_v1 *sup,
                          (sup_registry_error_encode(m->activation_error) <<
                           CANOPUS_SUP_REGISTRY_ERROR_SHIFT));
             put_wire_u32(buf, o + 44u, m->intent | ((uint32_t)m->starts << 8) |
-                         ((uint32_t)m->native_app_id << 16));
+                         ((uint32_t)m->native_app_id << 16) |
+                         ((1u + m->active_gen + 4u * m->previous_gen) << 24));
         }
     }
     return 0;
@@ -1983,6 +1925,9 @@ int canopus_supervisor_save_registry(struct canopus_supervisor_v1 *sup)
     int rc;
     if (sup == 0 || sup->platform == 0 || sup->platform->persist == 0) {
         return -1;
+    }
+    if (sup->registry_restore_failed) {
+        return CANOPUS_SUP_ERR_REGISTRY;
     }
     rc = canopus_supervisor_serialize_registry(sup, buf, sizeof(buf));
     if (rc != 0) return rc;
@@ -2009,15 +1954,21 @@ static int sup_restore_registry(struct canopus_supervisor_v1 *sup,
     }
     rc = sup->platform->restore(sup->platform_cookie, buf, sizeof(buf));
     if (rc != 0) {
-        return rc > 0 ? 0 : -1; /* absent (1) is fine; hard error fails */
-    }
-    if (wire_u32(buf) != CANOPUS_SUP_REGISTRY_MAGIC) {
-        /* Not a Canopus registry at all: nothing in it can be trusted to load. */
+        if (rc > 0) return 0; /* absent (1) is fine */
+        sup->registry_restore_failed = 1u;
         sup_enter_safe_mode(sup, CANOPUS_SAFE_MODE_STORE_CORRUPT);
         return -1;
     }
-    if (wire_u32(buf + 4u) != CANOPUS_SUP_REGISTRY_VERSION) {
-        return -1; /* an older format is ignored, and the user told to reinstall (K11) */
+    if (wire_u32(buf) != CANOPUS_SUP_REGISTRY_MAGIC) {
+        /* Not a Canopus registry at all: nothing in it can be trusted to load. */
+        sup->registry_restore_failed = 1u;
+        sup_enter_safe_mode(sup, CANOPUS_SAFE_MODE_STORE_CORRUPT);
+        return -1;
+    }
+    uint32_t format = wire_u32(buf + 4u);
+    if (format != 2u && format != CANOPUS_SUP_REGISTRY_VERSION) {
+        sup->registry_restore_failed = 1u;
+        return -1; /* an older or unknown format is ignored without overwriting (K11) */
     }
     sup_boot_check(sup, wire_u32(buf + 12u));
     for (i = 0; i < CANOPUS_SUP_MODULE_SLOTS; i++) {
@@ -2029,6 +1980,15 @@ static int sup_restore_registry(struct canopus_supervisor_v1 *sup,
         uint32_t flags = wire_u32(buf + o + 40u);
         uint32_t intent_word = wire_u32(buf + o + 44u);
         uint32_t intent = intent_word & 0xffu;
+        uint32_t generations = intent_word >> 24;
+        uint32_t active = (flags & CANOPUS_SUP_REG_FLAG_ACTIVE_B) != 0u;
+        uint32_t previous = 2u - active;
+        if (format == CANOPUS_SUP_REGISTRY_VERSION) {
+            active = (generations & 3u) - 1u;
+            previous = generations >> 2;
+            if (active >= CANOPUS_SUP_GENERATIONS || previous > CANOPUS_SUP_GENERATIONS ||
+                previous == active + 1u) continue;
+        }
         int slot;
 
         if (id[0] == 0u) {
@@ -2064,16 +2024,21 @@ static int sup_restore_registry(struct canopus_supervisor_v1 *sup,
             sup_registry_error_decode(flags);
         sup->modules[slot].starts = (uint8_t)(intent_word >> 8);
         sup->modules[slot].native_app_id = (uint8_t)(intent_word >> 16);
+        if (sup->modules[slot].native_app_id == CANOPUS_SUP_NATIVE_APP_LEGACY_ID) {
+            /* Migrate pre-0xCD managed assignments off legacy 0xCC (lyra_player). */
+            sup->modules[slot].native_app_id = 0u;
+        }
         if (sup->modules[slot].native_app_id != 0u) {
             uint32_t index = (uint32_t)sup->modules[slot].native_app_id - CANOPUS_SUP_NATIVE_APP_FIRST_ID;
             if (index >= CANOPUS_SUP_NATIVE_APP_IDS || (native_ids & (1u << index)) != 0u) {
+                sup->registry_restore_failed = 1u;
                 sup_enter_safe_mode(sup, CANOPUS_SAFE_MODE_STORE_CORRUPT);
                 return -1;
             }
             native_ids |= 1u << index;
         }
-        sup->modules[slot].active_gen =
-            (flags & CANOPUS_SUP_REG_FLAG_ACTIVE_B) != 0u;
+        sup->modules[slot].active_gen = active;
+        sup->modules[slot].previous_gen = previous;
         sup->modules[slot].pending_switch =
             (flags & CANOPUS_SUP_REG_FLAG_PENDING) != 0u;
         /* Full restore is deliberately two-phase: import every slot before
@@ -2115,7 +2080,7 @@ int canopus_supervisor_activate_restored_modules(struct canopus_supervisor_v1 *s
         canopus_supervisor_boot_notify(sup);
         return 0; /* nothing third-party runs in safe mode */
     }
-    changed = sup_apply_pending_switches(sup);
+    changed = !sup->boot_restored && sup_apply_pending_switches(sup);
     for (i = 0; i < CANOPUS_SUP_MODULE_SLOTS; i++) {
         if (sup->modules[i].intent == CANOPUS_SUP_INTENT_ENABLED &&
             sup->modules[i].state == CANOPUS_STATE_INSTALLED) {

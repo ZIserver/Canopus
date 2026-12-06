@@ -43,12 +43,12 @@
 #define HOST_ALIGN_TOP_MID 2u
 #define HOST_ALIGN_OUT_BOTTOM_MID 14u
 #if defined(CANOPUS_MGR_REDMI_WATCH)
-#define HOST_CONTENT_TOP_OFFSET 56
+#define HOST_CONTENT_TOP_OFFSET 74
 #define HOST_CONTENT_WIDTH 432
-#define HOST_CONTENT_HEIGHT 458
+#define HOST_CONTENT_HEIGHT 440
 #define HOST_ROW_WIDTH 432
 #define HOST_BAR_WIDTH 432
-#define HOST_CONTENT_PAD_TOP 0
+#define HOST_CONTENT_PAD_TOP 4
 #define HOST_CONTENT_PAD_BOTTOM 32
 #define HOST_LABEL_LINE_CHARS 36u
 #elif !defined(CANOPUS_MGR_BAND11)
@@ -203,7 +203,14 @@ static void *host_content_create(void *root)
         content, HOST_CONTENT_PAD_BOTTOM, 0u);
 #endif
 #else /* CANOPUS_MGR_BAND11 */
+#if defined(CANOPUS_MGR_REDMI_WATCH)
+    /* p65 lv_obj_create(parent, flags) reads *flags when the second argument
+     * is non-NULL. A one-argument call leaves R1 live. */
+    content = ((void *(*)(void *, const void *))(uintptr_t)FW_LV_OBJECT_CREATE)(
+        root, NULL);
+#else
     content = ((void *(*)(void *))(uintptr_t)FW_LV_OBJECT_CREATE)(root);
+#endif
     if (content == NULL) {
         return NULL;
     }
@@ -266,7 +273,14 @@ static void *host_image_create(void *parent)
     return ((void *(*)(void *))(uintptr_t)FW_LVX_IMAGE_CREATE)(parent);
 #endif
 #else /* CANOPUS_MGR_BAND11 */
+#if defined(CANOPUS_MGR_REDMI_WATCH)
+    /* p65 image create forwards its second argument to the same byte-pointer
+     * init as lv_obj_create. NULL keeps the firmware default. */
+    return ((void *(*)(void *, const void *))(uintptr_t)FW_LV_IMAGE_CREATE)(
+        parent, NULL);
+#else
     return ((void *(*)(void *))(uintptr_t)FW_LV_IMAGE_CREATE)(parent);
+#endif
 #endif /* CANOPUS_MGR_BAND11 */
 }
 
@@ -444,6 +458,14 @@ static uint8_t host_row_kind(uint16_t type)
     return type == CANOPUS_UI_NODE_SWITCH_ROW ? HOST_ROW_SWITCH :
         (type == CANOPUS_UI_NODE_CHECKBOX || type == CANOPUS_UI_NODE_RADIO_ROW ? 4u :
          (type == CANOPUS_UI_NODE_BUTTON || type == CANOPUS_UI_NODE_ACTION_ROW ? HOST_ROW_ACTION : HOST_ROW_STATUS));
+}
+static uint8_t host_row_trailing(const struct canopus_ui_snapshot_v1 *s,unsigned index)
+{
+    uint16_t type=s->nodes[index].type;
+    if(type==CANOPUS_UI_NODE_SWITCH_ROW) return HOST_TRAILING_SWITCH;
+    if(type==CANOPUS_UI_NODE_ACTION_ROW && s->styles[index].variant!=CANOPUS_UI_VARIANT_PLAIN)
+        return HOST_TRAILING_FORWARD;
+    return HOST_TRAILING_NONE;
 }
 static void host_dispatch_row(uint32_t slot, void *event)
 {
@@ -788,11 +810,24 @@ static __attribute__((noinline)) int host_dialog_show(struct canopus_ui_host_vie
      * the firmware page so the page's back is routed to the box. */
     view->dialog.native_box = replacement;
     view->dialog.active = 1u;
-    ((void (*)(void *, uint32_t, const char *, const char *, const char *,
-               const struct canopus_ui_host_msgbox_button *, uint32_t))(uintptr_t)
-         FW_LVX_MSGBOX_SET_CONTENT)(
-        view->dialog.native_box, HOST_MSGBOX_MODE, NULL, snapshot->strings + message->primary_off,
-        NULL, view->dialog.buttons, 2u);
+    {
+        const char *body = snapshot->strings + message->primary_off;
+#if defined(CANOPUS_MGR_BAND11) && !defined(CANOPUS_MGR_REDMI_WATCH)
+        /* Band 11's pill-shaped top rounds away the upper corners; a leading
+         * newline clears the arc so the first text line stays unclipped. */
+        char padded[132];
+        if (body[0] != '\0' && body[0] != '\n') {
+            padded[0] = '\n';
+            copy_text(padded + 1, (uint32_t)(sizeof(padded) - 1u), body);
+            body = padded;
+        }
+#endif
+        ((void (*)(void *, uint32_t, const char *, const char *, const char *,
+                   const struct canopus_ui_host_msgbox_button *, uint32_t))(uintptr_t)
+             FW_LVX_MSGBOX_SET_CONTENT)(
+            view->dialog.native_box, HOST_MSGBOX_MODE, NULL, body,
+            NULL, view->dialog.buttons, 2u);
+    }
     host_set_hidden(replacement, 0u);
     return 0;
 }
@@ -961,7 +996,15 @@ static void *host_container_create(void *parent)
 #ifndef CANOPUS_MGR_BAND11
     void *object = ((void *(*)(void *))(uintptr_t)FW_LVX_CONTENT_CREATE)(parent);
 #else
+#if defined(CANOPUS_MGR_REDMI_WATCH)
+    /* Same two-argument create as host_content_create. host_apply leaves
+     * R1 = node_type - 15, so a SECTION (type 2) calls this with R1 = -13
+     * and the device BusFaults in LDRB [R5] (BFAR 0xfffffff3). */
+    void *object = ((void *(*)(void *, const void *))(uintptr_t)FW_LV_OBJECT_CREATE)(
+        parent, NULL);
+#else
     void *object = ((void *(*)(void *))(uintptr_t)FW_LV_OBJECT_CREATE)(parent);
+#endif
     if (object != NULL) ((void (*)(void *))(uintptr_t)FW_LV_OBJECT_REMOVE_STYLES)(object);
 #endif
     if (object != NULL) host_object_flag(object, 16u, 0);
@@ -1105,7 +1148,9 @@ static int32_t host_create_node(struct canopus_ui_host_node *slot, void *parent,
 {
     const struct canopus_ui_node_v1 *node = &s->nodes[i];
     const char *primary = s->strings + node->primary_off;
-    const char *secondary = node->secondary_len ? s->strings + node->secondary_off : "";
+    /* Stock rows choose one/two-line geometry by pointer presence, not strlen.
+     * An empty string still creates a blank subtitle and top-aligns the title. */
+    const char *secondary = node->secondary_len ? s->strings + node->secondary_off : NULL;
     void *object;
     uint8_t kind = host_row_kind(node->type);
     if (host_is_label(node->type)) object = host_label_create(parent);
@@ -1127,7 +1172,7 @@ static int32_t host_create_node(struct canopus_ui_host_node *slot, void *parent,
     }
     else if (node->type == CANOPUS_UI_NODE_PROGRESS) object = host_bar_create(parent);
     else if (host_is_row(node->type) && kind != 4u) {
-        uint8_t trailing = kind == HOST_ROW_SWITCH ? HOST_TRAILING_SWITCH : kind == HOST_ROW_ACTION ? HOST_TRAILING_FORWARD : HOST_TRAILING_NONE;
+        uint8_t trailing = host_row_trailing(s,i);
 #ifndef CANOPUS_MGR_BAND11
         object = ((void *(*)(void *,const char *,const char *,uint8_t))(uintptr_t)FW_LVX_LIST_ROW_CREATE)(parent,primary,secondary,trailing);
         if (object != NULL) slot->event_object = kind == HOST_ROW_SWITCH ? ((void *(*)(void *))(uintptr_t)FW_LVX_LIST_ROW_TRAILING)(object) : object;
@@ -1312,6 +1357,9 @@ static int32_t host_apply(void *cookie, const struct canopus_ui_snapshot_v1 *sna
         /* A resumed page may retain native objects but have a fresh context.
          * Recreate their local styles instead of diffing a missing snapshot. */
         fresh[i] = old == NULL || slot->object == NULL || slot->key != n->key || slot->type != n->type || slot->parent_key != parent_key ||
+            (old != NULL && n->type==CANOPUS_UI_NODE_ACTION_ROW &&
+             ((snapshot->styles[i].variant==CANOPUS_UI_VARIANT_PLAIN)!=
+              (previous->styles[oi].variant==CANOPUS_UI_VARIANT_PLAIN))) ||
 #ifdef HOST_IMAGE_FIT
             /* A native dialog commits its own snapshot while retaining the
              * body: representation must come from the live image slot. */
@@ -1487,9 +1535,9 @@ static int32_t host_apply(void *cookie, const struct canopus_ui_snapshot_v1 *sna
                 if (old == NULL || text_changed || secondary_changed || old->flags != n->flags || slot->dirty) {
                     uint8_t selected = slot->kind != HOST_ROW_SWITCH || (n->flags & (CANOPUS_UI_NODE_FLAG_CHECKED|CANOPUS_UI_NODE_FLAG_SELECTED)) != 0;
 #ifndef CANOPUS_MGR_BAND11
-                    ((void (*)(void *,const void *,const char *,const char *,int32_t,uint8_t))(uintptr_t)FW_LVX_LIST_ROW_UPDATE)(slot->object,NULL,primary,secondary,0,selected);
+                    ((void (*)(void *,const void *,const char *,const char *,int32_t,uint8_t))(uintptr_t)FW_LVX_LIST_ROW_UPDATE)(slot->object,NULL,primary,n->secondary_len?secondary:NULL,0,selected);
 #else
-                    ((void (*)(void *,const void *,const char *,const char *,int32_t,uint8_t))(uintptr_t)FW_LVX_LIST_ITEM_UPDATE)(slot->object,NULL,primary,secondary,0,selected);
+                    ((void (*)(void *,const void *,const char *,const char *,int32_t,uint8_t))(uintptr_t)FW_LVX_LIST_ITEM_UPDATE)(slot->object,NULL,primary,n->secondary_len?secondary:NULL,0,selected);
                     /* The firmware creates a missing secondary label lazily on
                        the first non-empty text; adopt the new hit target. */
 #if defined(FW_LVX_LIST_PRIMARY_OFFSET) && defined(FW_LVX_LIST_SECONDARY_OFFSET)

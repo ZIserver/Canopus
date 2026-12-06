@@ -43,12 +43,13 @@
 #include "canopus_supervisor.h"
 #include "canopus_supervisor_platform.h"
 
-#define CANOPUS_TARGET_MANAGER_PAGES 3u /* pages with a Manager model */
-#define CANOPUS_TARGET_PAGE_COUNT 4u
+#define CANOPUS_TARGET_MANAGER_PAGES 3u /* OVERVIEW, MODULES/DEVICE_INFO, DETAIL */
+#define CANOPUS_TARGET_PAGE_COUNT 5u
 #define CANOPUS_TARGET_PAGE_OVERVIEW 0u
 #define CANOPUS_TARGET_PAGE_MODULES 1u
 #define CANOPUS_TARGET_PAGE_DETAIL 2u
 #define CANOPUS_TARGET_PAGE_MODULE_UI 3u
+#define CANOPUS_TARGET_PAGE_DEVICE_INFO 4u
 struct canopus_target_page;
 
 typedef int (*page_signal_fn)(struct canopus_target_page *, uint32_t,
@@ -316,6 +317,7 @@ static const char page_name_overview[] = "main";
 static const char page_name_modules[] = "modules";
 static const char page_name_detail[] = "module_detail";
 static const char page_name_module_ui[] = "module_ui";
+static const char page_name_device_info[] = "device_info";
 static const char display_name[] = "Canopus 管理器";
 #if !defined(CANOPUS_MGR_BAND11) || defined(CANOPUS_MGR_V8_RECORDS)
 static const char notification_title[] = "Canopus";
@@ -569,9 +571,13 @@ static struct canopus_target_page_context *context_for_page(
     if (page == NULL) {
         return NULL;
     }
-    for (i = 0; i < CANOPUS_TARGET_MANAGER_PAGES; i++) {
+    for (i = 0; i < CANOPUS_TARGET_PAGE_COUNT; i++) {
         if (&manager_pages_desc[i] == page) {
-            return &manager_pages[i];
+            if (i == CANOPUS_TARGET_PAGE_MODULE_UI) {
+                return NULL;
+            }
+            return &manager_pages[i == CANOPUS_TARGET_PAGE_DEVICE_INFO
+                                          ? CANOPUS_TARGET_PAGE_MODULES : i];
         }
     }
     return NULL;
@@ -605,6 +611,9 @@ static int target_select_page_view(
         return canopus_manager_goto(&manager_model,
                                     CANOPUS_MANAGER_VIEW_MODULE_DETAIL,
                                     selected);
+    case CANOPUS_TARGET_PAGE_DEVICE_INFO:
+        return canopus_manager_goto(&manager_model,
+                                    CANOPUS_MANAGER_VIEW_DEVICE_INFO, 0u);
     default:
         return -1;
     }
@@ -664,6 +673,9 @@ static int32_t target_route(void *cookie,
             return CANOPUS_UI_ERR_STATE;
         }
         manager_pending_ui_slot = manager_model.modules[manager_model.selected].slot + 1u;
+        break;
+    case CANOPUS_MANAGER_ROUTE_DEVICE_INFO:
+        target_page = CANOPUS_TARGET_PAGE_DEVICE_INFO;
         break;
     default:
         return CANOPUS_UI_ERR_ARGUMENT;
@@ -1674,7 +1686,19 @@ static struct firmware_app_descriptor manager_app = {
     .launcher_metadata_callback = manager_display_name,
 };
 
-#ifdef CANOPUS_MGR_BAND11
+#if defined(CANOPUS_MGR_REDMI_WATCH)
+/* The .043 toast path dereferences nested phone notification metadata.
+ * Post local Canopus notifications to the list without starting a reminder.
+ * A diagnostic build can force the reminder back on with
+ * -DCANOPUS_NOTIFICATION_START_REMINDER=1u to reproduce the fault. */
+#ifndef CANOPUS_NOTIFICATION_START_REMINDER
+#define CANOPUS_NOTIFICATION_START_REMINDER 0u
+#endif
+#elif !defined(CANOPUS_NOTIFICATION_START_REMINDER)
+#define CANOPUS_NOTIFICATION_START_REMINDER 1u
+#endif
+
+#if defined(CANOPUS_MGR_BAND11) && !defined(CANOPUS_MGR_V8_RECORDS)
 /* The reminder UI reads user_data->focus_version even for ordinary messages.
  * Stock notify_set_user_data allocates this 16-byte object (not just a callback
  * cookie). The list/reminder clones borrow it. Keep a separate writable,
@@ -1694,7 +1718,13 @@ _Static_assert(offsetof(struct band11_notification_context, focus_version) == 13
                "notification focus version offset");
 static struct band11_notification_context module_notification_context;
 
-#endif /* CANOPUS_MGR_BAND11 */
+/* Each posted notice borrows its own zeroed context (see above); a small ring
+ * keeps the most recent ones alive for the reminder UI. */
+#define BAND11_NOTIFY_RING 4u
+static struct band11_notification_context notify_contexts[BAND11_NOTIFY_RING];
+static uint32_t notify_counter;
+
+#endif /* CANOPUS_MGR_BAND11 without V8 records */
 
 static const struct firmware_notification_message module_notification = {
     .message_id = UINT64_C(0x43414E4F50555302),
@@ -1711,10 +1741,10 @@ static const struct firmware_notification_message module_notification = {
     .small_icon_path = (void *)launcher_icon,
     .large_icon_path = (void *)launcher_icon,
 #endif /* CANOPUS_MGR_BAND11 */
-    .start_reminder = 1u,
-#ifdef CANOPUS_MGR_BAND11
+    .start_reminder = CANOPUS_NOTIFICATION_START_REMINDER,
+#if defined(CANOPUS_MGR_BAND11) && !defined(CANOPUS_MGR_V8_RECORDS)
     .callback_data = &module_notification_context,
-#endif /* CANOPUS_MGR_BAND11 */
+#endif
 };
 
 #if !defined(CANOPUS_MGR_BAND11) || defined(CANOPUS_MGR_V8_RECORDS)
@@ -1749,13 +1779,6 @@ int canopus_manager_native_notify_module_installed(void)
 {
     return target_notify(&module_notification);
 }
-
-/* Each posted notice borrows its own zeroed context (see above); a small ring
- * keeps the most recent ones alive for the reminder UI. */
-#define BAND11_NOTIFY_RING 4u
-static struct band11_notification_context notify_contexts[BAND11_NOTIFY_RING];
-static uint32_t notify_counter;
-
 #endif /* CANOPUS_MGR_BAND11 */
 int canopus_manager_native_notify(const char *source, const char *title, const char *body,
                                   const char *icon)
@@ -1768,9 +1791,6 @@ int canopus_manager_native_notify(const char *source, const char *title, const c
     static uint32_t counter;
 #endif /* CANOPUS_MGR_BAND11 */
     struct firmware_notification_message message;
-#if defined(CANOPUS_MGR_BAND11) && !defined(CANOPUS_MGR_V8_RECORDS)
-    uint32_t slot = notify_counter % BAND11_NOTIFY_RING;
-#endif /* CANOPUS_MGR_BAND11 */
 
 #if !defined(CANOPUS_MGR_BAND11) || defined(CANOPUS_MGR_V8_RECORDS)
     if (identity_guard() != 0) {
@@ -1785,21 +1805,18 @@ int canopus_manager_native_notify(const char *source, const char *title, const c
     message.small_icon_path = (void *)(icon != 0 ? icon : launcher_icon);
     message.large_icon_path = (void *)(icon != 0 ? icon : launcher_icon);
 #endif /* CANOPUS_MGR_BAND11 */
-    message.start_reminder = 1u;
-#if !defined(CANOPUS_MGR_BAND11) || defined(CANOPUS_MGR_V8_RECORDS)
-    message.message_id = UINT64_C(0x43414E4F50555310) + (counter++ & 0xffu);
-#else /* CANOPUS_MGR_BAND11 without V8 records */
-
-    canopus_memset(&notify_contexts[slot], 0, sizeof(notify_contexts[slot]));
-    message.message_id = UINT64_C(0x43414E4F50555310) + (notify_counter++ & 0xffu);
-#endif /* CANOPUS_MGR_BAND11 */
+    message.start_reminder = CANOPUS_NOTIFICATION_START_REMINDER;
     message.title = (void *)title;
     message.source = (void *)source;
     message.body = (void *)body;
 #if !defined(CANOPUS_MGR_BAND11) || defined(CANOPUS_MGR_V8_RECORDS)
+    message.message_id = UINT64_C(0x43414E4F50555310) + (counter++ & 0xffu);
     return notification_insert(&message) < 0 ? -1 : 0;
 #else /* CANOPUS_MGR_BAND11 without V8 records */
+    uint32_t slot = notify_counter % BAND11_NOTIFY_RING;
+    canopus_memset(&notify_contexts[slot], 0, sizeof(notify_contexts[slot]));
     message.callback_data = &notify_contexts[slot];
+    message.message_id = UINT64_C(0x43414E4F50555310) + (notify_counter++ & 0xffu);
     return target_notify(&message);
 #endif /* CANOPUS_MGR_BAND11 */
 }
@@ -1895,10 +1912,12 @@ int canopus_manager_native_install(void)
     target_descriptor_init(CANOPUS_TARGET_PAGE_MODULES, page_name_modules, 1u);
     target_descriptor_init(CANOPUS_TARGET_PAGE_DETAIL, page_name_detail, 2u);
     target_descriptor_init(CANOPUS_TARGET_PAGE_MODULE_UI, page_name_module_ui, 3u);
+    target_descriptor_init(CANOPUS_TARGET_PAGE_DEVICE_INFO, page_name_device_info, 4u);
     pages[0] = &manager_pages_desc[0];
     pages[1] = &manager_pages_desc[1];
     pages[2] = &manager_pages_desc[2];
     pages[3] = &manager_pages_desc[3];
+    pages[4] = &manager_pages_desc[4];
     canopus_manager_target_record.app_install_result =
         app_install(&manager_app, pages, CANOPUS_TARGET_PAGE_COUNT);
 #ifndef CANOPUS_MGR_BAND11
