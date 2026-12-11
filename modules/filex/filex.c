@@ -30,7 +30,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FILEX_VERSION "0.3.4"
+#define FILEX_VERSION "0.3.5"
 
 /* Frames the plugin sends. */
 #define FILEX_OP_BEGIN 1u
@@ -60,7 +60,12 @@
 
 #define FILEX_PATH_MAX 200u
 #define FILEX_NAME_MAX 48u
-#define FILEX_ENTRIES 24u
+/* Entries one directory listing holds. The body is capped at two data frames so
+ * a burst stays at LIST_BEGIN + 2 DATA + LIST_END = four frames, which is what
+ * the event queue behind connect->send takes without pacing. A larger directory
+ * is listed up to this bound and the remainder is reported beside it. */
+#define FILEX_ENTRIES 32u
+#define FILEX_BODY_MAX (2u * FILEX_CHUNK)
 #define FILEX_ACK_BYTES 9u
 /* DATA frame: op + offset, leaving 475 of the 480 a frame may carry. */
 #define FILEX_CHUNK 475u
@@ -337,7 +342,7 @@ static void fx_send_listing(const char *path)
         return;
     }
     /* One entry per line, capped so a burst still fits the event queue behind
-     * connect->send: LIST_BEGIN + 1 DATA + LIST_END is three frames. */
+     * connect->send. */
     for (i = 0u; i < s_state.entry_count; i++) {
         const struct filex_entry *e = &s_state.entries[i];
         uint32_t name_len = fx_len(e->name, sizeof(e->name));
@@ -345,7 +350,7 @@ static void fx_send_listing(const char *path)
         char num[11];
         while (v >= 10u) { v /= 10u; digits++; }
         /* name + tab + digits + tab + type + newline */
-        if (used + name_len + digits + 4u > FILEX_CHUNK) break;
+        if (used + name_len + digits + 4u > FILEX_BODY_MAX) break;
         for (d = 0u; d < name_len; d++) body[used++] = e->name[d];
         body[used++] = '\t';
         d = digits;
@@ -357,46 +362,31 @@ static void fx_send_listing(const char *path)
         body[used++] = '\n';
     }
     if (used > 0u && body[used - 1u] == '\n') used--;
-    /* Entries the directory had but this build could not show, and a truncated
-     * body, are both reported so a partial listing is never read as complete.
-     * The breakdown names the failing step and the first refused entry, since
-     * "93 items unreadable" alone does not say which check refused them. */
+    /* A partial directory is still worth showing, so the entries that fit are
+     * sent as a normal listing. The remainder goes out as a separate text frame
+     * first: answering only with a count hid every entry the directory actually
+     * had, which is what made /data look empty. */
     if (s_state.scan_skipped != 0u || i < s_state.entry_count) {
-        static const char pfx[] = "skip ";
-        uint32_t count = s_state.scan_skipped + (s_state.entry_count - i);
-        uint32_t v = count, d = 0u, k;
+        char note[48];
         char num[11];
-        used = 0u;
-        for (k = 0u; pfx[k] != '\0'; k++) body[used++] = pfx[k];
+        uint32_t n = 0u, k, v, d;
+        uint32_t count = s_state.scan_skipped + (s_state.entry_count - i);
+        static const char pfx[] = "skip ";
+        static const char key[] = " nosize=";
+        for (k = 0u; pfx[k] != '\0' && n + 1u < sizeof(note); k++) note[n++] = pfx[k];
+        v = count;
+        d = 0u;
         if (v == 0u) num[d++] = '0';
         while (v > 0u) { num[d++] = (char)('0' + (v % 10u)); v /= 10u; }
-        while (d > 0u) body[used++] = num[--d];
-        /* " long=<n> join=<n> stat=<n> nosize=<n> first=<name>" */
-        {
-            static const char *const keys[] = {" long=", " join=", " stat=",
-                                               " nosize=", " first="};
-            const uint32_t vals[4] = {s_state.scan_long, s_state.scan_join,
-                                      s_state.scan_stat, s_state.scan_nosize};
-            for (k = 0u; k < 5u; k++) {
-                const char *key = keys[k];
-                while (*key != '\0' && used + 1u < sizeof(body))
-                    body[used++] = *key++;
-                if (k == 4u) {
-                    for (uint32_t j = 0u; s_state.scan_bad_name[j] != '\0' &&
-                         used + 1u < sizeof(body); j++)
-                        body[used++] = s_state.scan_bad_name[j];
-                } else {
-                    v = vals[k];
-                    d = 0u;
-                    if (v == 0u) num[d++] = '0';
-                    while (v > 0u) { num[d++] = (char)('0' + (v % 10u)); v /= 10u; }
-                    while (d > 0u && used + 1u < sizeof(body)) body[used++] = num[--d];
-                }
-            }
-        }
-        body[used] = '\0';
-        fx_reply_text(body);
-        return;
+        while (d > 0u && n + 1u < sizeof(note)) note[n++] = num[--d];
+        for (k = 0u; key[k] != '\0' && n + 1u < sizeof(note); k++) note[n++] = key[k];
+        v = s_state.scan_nosize;
+        d = 0u;
+        if (v == 0u) num[d++] = '0';
+        while (v > 0u) { num[d++] = (char)('0' + (v % 10u)); v /= 10u; }
+        while (d > 0u && n + 1u < sizeof(note)) note[n++] = num[--d];
+        note[n] = '\0';
+        fx_reply_text(note);
     }
     (void)fx_send_list_body(body, used);
 }
