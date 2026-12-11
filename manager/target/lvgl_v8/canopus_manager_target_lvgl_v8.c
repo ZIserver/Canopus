@@ -72,6 +72,9 @@
 #define CANOPUS_TARGET_UI_MAX_LABELS 6u
 #define CANOPUS_TARGET_UI_MAX_IMAGES 2u
 #define CANOPUS_TARGET_UI_MAX_PROGRESS 4u
+/* A module page draws the rounded cards it groups rows under as sections that
+ * carry only a background; the Manager's own pages use sections as captions. */
+#define CANOPUS_TARGET_UI_MAX_CARDS 4u
 #define CANOPUS_TARGET_MODULE_FLAG_SIGNATURE_OK (1u << 0)
 #define CANOPUS_TARGET_ROW_STATUS 1u
 #define CANOPUS_TARGET_ROW_ACTION 2u
@@ -427,6 +430,7 @@ struct canopus_target_ui_backend {
     void *row_values[CANOPUS_TARGET_UI_MAX_ROWS];
     void *labels[CANOPUS_TARGET_UI_MAX_LABELS];
     void *images[CANOPUS_TARGET_UI_MAX_IMAGES];
+    void *cards[CANOPUS_TARGET_UI_MAX_CARDS];
     void *progress[CANOPUS_TARGET_UI_MAX_PROGRESS];
     uint32_t image_resources[CANOPUS_TARGET_UI_MAX_IMAGES];
     int32_t progress_minimum[CANOPUS_TARGET_UI_MAX_PROGRESS];
@@ -1871,10 +1875,12 @@ static int32_t target_ui_apply(
     uint32_t visible_rows = 0u;
     uint32_t visible_labels = 0u;
     uint32_t visible_images = 0u;
+    uint32_t visible_cards = 0u;
     uint32_t visible_progress = 0u;
     uint32_t used_mask = 0u;
     uint32_t label_used = 0u;
     uint32_t image_used = 0u;
+    uint32_t card_used = 0u;
     uint32_t progress_used = 0u;
     void *previous = NULL;
     void *first = NULL;
@@ -1934,6 +1940,16 @@ static int32_t target_ui_apply(
             continue;
         }
         if (type == CANOPUS_UI_NODE_SECTION) {
+            /* A module page draws its own cards: an empty section that carries a
+             * background and an authored box is the rounded panel a group of
+             * rows sits in, so it owns an object of its own. */
+            if (backend->page_index == CANOPUS_TARGET_PAGE_MODULE_UI &&
+                (snapshot->visuals[i].flags &
+                 CANOPUS_UI_VISUAL_FLAG_BACKGROUND_RGB) != 0u &&
+                snapshot->layouts[i].width > 0 &&
+                snapshot->layouts[i].height > 0) {
+                visible_cards++;
+            }
             continue;
         }
         if (type == CANOPUS_UI_NODE_IMAGE) {
@@ -1979,6 +1995,7 @@ static int32_t target_ui_apply(
     if (visible_labels > CANOPUS_TARGET_UI_MAX_LABELS ||
         visible_rows > CANOPUS_TARGET_UI_MAX_ROWS ||
         visible_images > CANOPUS_TARGET_UI_MAX_IMAGES ||
+        visible_cards > CANOPUS_TARGET_UI_MAX_CARDS ||
         visible_progress > CANOPUS_TARGET_UI_MAX_PROGRESS) {
         return -1;
     }
@@ -2121,7 +2138,14 @@ static int32_t target_ui_apply(
                     void *body = object_create(backend->root, 0);
                     if (body == NULL) return -1;
                     target_unpadded(body);
-                    target_transparent(body);
+                    /* The page owns its surface. With a transparent body the
+                     * panel kept whatever the launcher had drawn there, so a
+                     * photo watch face showed through every gap between the
+                     * module's own nodes. */
+                    target_style(body, CANOPUS_STYLE_BG_COLOR,
+                                 target_color(CANOPUS_UI_COLOR_SURFACE));
+                    target_style(body, CANOPUS_STYLE_BG_OPA, 255u);
+                    target_style(body, CANOPUS_STYLE_RADIUS, 0u);
                     /* A module lays its own nodes out absolutely from the
                      * authored margins, so this container must not scroll: with
                      * LV_OBJ_FLAG_SCROLLABLE left on, a drag panned the whole
@@ -2167,6 +2191,42 @@ static int32_t target_ui_apply(
         }
 #ifdef CANOPUS_MGR_HAS_MODULE_UI
         if (node->type == CANOPUS_UI_NODE_NAVIGATION_HEADER) continue;
+        /* A module page's captionless section that carries a background and an
+         * authored box is the rounded card a group of rows sits in -- Corona's
+         * status panel. Without this the module's whole card was dropped and its
+         * text floated on the page background. */
+        if (node->type == CANOPUS_UI_NODE_SECTION &&
+            backend->page_index == CANOPUS_TARGET_PAGE_MODULE_UI &&
+            (snapshot->visuals[i].flags &
+             CANOPUS_UI_VISUAL_FLAG_BACKGROUND_RGB) != 0u &&
+            snapshot->layouts[i].width > 0 && snapshot->layouts[i].height > 0) {
+            const struct canopus_ui_layout_v1 *card_layout =
+                &snapshot->layouts[i];
+            object = backend->cards[card_used];
+            if (object == NULL) {
+                object = object_create(backend->content_root, 0);
+                if (object == NULL) {
+                    return -1;
+                }
+                target_unpadded(object);
+                backend->cards[card_used] = object;
+            }
+            set_size(object, card_layout->width, card_layout->height);
+            target_style(object, CANOPUS_STYLE_BG_COLOR,
+                         target_rgb_to_native(
+                             snapshot->visuals[i].background_rgb));
+            target_style(object, CANOPUS_STYLE_BG_OPA, 255u);
+            target_style(object, CANOPUS_STYLE_RADIUS,
+                         snapshot->styles[i].corner_radius >= 0
+                             ? (uint32_t)snapshot->styles[i].corner_radius
+                             : CANOPUS_UI_CARD_RADIUS);
+            target_set_hidden(object, 0u);
+            align_to(object, backend->content_root,
+                     CANOPUS_TARGET_ALIGN_TOP_LEFT, card_layout->margin_left,
+                     card_layout->margin_top);
+            card_used++;
+            continue;
+        }
 #endif
         if (node->type == CANOPUS_UI_NODE_SECTION && node->primary_len == 0u) {
             continue;
@@ -2570,7 +2630,21 @@ static int32_t target_ui_apply(
 #endif
         target_set_hidden(object, 0u);
         diag_mark('A', '0');
-        if (previous == NULL) {
+        if (backend->page_index == CANOPUS_TARGET_PAGE_MODULE_UI &&
+            snapshot->layouts[i].margin_top != 0) {
+            /* A module that gives a row a vertical position means it: the home
+             * page puts its two cards at authored offsets the flow cannot
+             * predict, because the nodes above them are absolutely placed. A
+             * virtual list leaves margin_top at 0 and keeps flowing, which is
+             * what its window arithmetic assumes. */
+            align_to(object, backend->content_root,
+                     CANOPUS_TARGET_ALIGN_TOP_LEFT,
+                     snapshot->layouts[i].margin_left,
+                     snapshot->layouts[i].margin_top);
+            if (first == NULL) {
+                first = object;
+            }
+        } else if (previous == NULL) {
             int32_t origin_y = 0;
 #ifdef FW_UI_OBJECT_GET_SCROLL_Y
             /* align_to(parent) includes its scroll offset. Keep the first
@@ -2606,6 +2680,9 @@ static int32_t target_ui_apply(
     }
     for (i = (uint16_t)image_used; i < CANOPUS_TARGET_UI_MAX_IMAGES; i++) {
         if (backend->images[i] != NULL) target_set_hidden(backend->images[i], 1u);
+    }
+    for (i = (uint16_t)card_used; i < CANOPUS_TARGET_UI_MAX_CARDS; i++) {
+        if (backend->cards[i] != NULL) target_set_hidden(backend->cards[i], 1u);
     }
     for (i = (uint16_t)progress_used; i < CANOPUS_TARGET_UI_MAX_PROGRESS; i++) {
         if (backend->progress[i] != NULL) target_set_hidden(backend->progress[i], 1u);
