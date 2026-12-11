@@ -345,19 +345,68 @@ static int svc_path_under(const char *path, const char *prefix)
 
 /* Canopus's own state: the module registry and inbox, KV files and every
  * module's private directory, the control nodes. A module keeps its own
- * private directory (exact case) and nothing else of it. */
-static int svc_fs_protected(const struct canopus_context_v1 *ctx, const char *path,
-                            char *ensure)
+ * private directory (exact case) and nothing else of it.
+ *
+ * `/data/canopus` is readable framework state rather than forbidden state: it
+ * holds the module registry, the install inbox and the resource trees, and a
+ * file manager that cannot show the framework's own directory is misleading
+ * about what is on the device. Reading it exposes nothing a module cannot
+ * already see through its own services.
+ *
+ * Two things stay fully refused under it. Another module's private directory
+ * (`m.<id>`) and resource tree (`r<gen>.<id>`) belong to that module, so
+ * module isolation is unchanged; and every mutation of the whole tree is
+ * refused, because a module editing the registry or another module's resources
+ * would corrupt the Supervisor's own state. The control nodes (`/dev/canopus`,
+ * `/canopus`) stay refused for every operation. */
+#define SVC_FS_OWNED_READABLE "/data/canopus"
+
+/* True when `path` is another module's private directory or resource tree.
+ * The id after `m.` / `r<gen>.` is compared against this module's, so a module
+ * keeps its own trees and loses every other module's. */
+static int svc_fs_other_module(const struct canopus_context_v1 *ctx, const char *path)
 {
-    static const char *const owned[] = {"/data/canopus", "/dev/canopus", "/canopus"};
+    const char *id, *own;
+    uint32_t i;
+    if (!svc_path_under(path, SVC_FS_OWNED_READABLE)) return 0;
+    id = path + sizeof(SVC_FS_OWNED_READABLE) - 1u; /* the '/' after it */
+    if (*id != '/') return 0;
+    id++;
+    if (id[0] == 'm' && id[1] == '.') {
+        id += 2;
+    } else if (id[0] == 'r' && id[1] >= '0' && id[1] <= '9' && id[2] == '.') {
+        id += 3;
+    } else {
+        return 0; /* registry.bin, inbox/, kv files: framework state */
+    }
+    own = (const char *)s_sup->modules[ctx->slot].module_id;
+    for (i = 0u; own[i] != '\0' && id[i] != '\0' && id[i] != '/'; i++) {
+        if (own[i] != id[i]) return 1;
+    }
+    /* "m.<id>" is the module's own; "m.<id>x" belongs to a different module. */
+    if (own[i] != '\0') return 1;
+    return id[i] != '\0' && id[i] != '/';
+}
+
+static int svc_fs_protected(const struct canopus_context_v1 *ctx, const char *path,
+                            char *ensure, int *readable_owned)
+{
+    static const char *const owned[] = {"/dev/canopus", "/canopus"};
     char own[SVC_FS_PATH_MAX];
     uint32_t i, n;
+    if (readable_owned != 0) *readable_owned = 0;
     n = svc_private_dir(ctx, own);
     for (i = 0u; i < n && path[i] == own[i]; i++) {}
     if (i == n && (path[i] == '\0' || path[i] == '/')) {
         if (ensure != 0 && path[i] == '/' && n < SVC_FS_PATH_MAX) {
             canopus_memcpy(ensure, own, n + 1u);
         }
+        return 0;
+    }
+    if (svc_path_under(path, SVC_FS_OWNED_READABLE)) {
+        /* Another module's private directory or resource tree stays refused. */
+        if (svc_fs_other_module(ctx, path)) return 1;
+        if (readable_owned != 0) *readable_owned = 1;
         return 0;
     }
     for (i = 0u; i < sizeof(owned) / sizeof(owned[0]); i++) {
@@ -367,19 +416,28 @@ static int svc_fs_protected(const struct canopus_context_v1 *ctx, const char *pa
 }
 
 /* Resolves a module-supplied name to a platform path. Returns OK, ARGUMENT
- * for a malformed path, ACCESS for Canopus-owned state. */
-static int32_t svc_fs_resolve(const struct canopus_context_v1 *ctx, const char *name,
-                              struct svc_fs_path *out)
+ * for a malformed path, ACCESS for Canopus-owned state. `out->ensure` is the
+ * path a read should prefer (a bundled resource shadows the legacy copy);
+ * `readable_owned` is set when the path is readable framework state, which
+ * only the mutating entry points refuse. */
+static int32_t svc_fs_resolve_mode(const struct canopus_context_v1 *ctx,
+                                   const char *name, struct svc_fs_path *out,
+                                   int for_write, int *readable_owned)
 {
     char canonical[SVC_FS_PATH_MAX];
     uint32_t used;
+    int owned_readable = 0;
     out->ensure[0] = '\0';
+    if (readable_owned != 0) *readable_owned = 0;
     if (name == 0 || name[0] == '\0' || svc_str_len(name) >= SVC_FS_PATH_MAX) {
         return CANOPUS_SVC_ERR_ARGUMENT;
     }
     if (name[0] == '/') {
         if (!svc_canonical(name, 1, canonical)) return CANOPUS_SVC_ERR_ARGUMENT;
-        if (svc_fs_protected(ctx, canonical, out->ensure)) return CANOPUS_SVC_ERR_ACCESS;
+        if (svc_fs_protected(ctx, canonical, out->ensure, &owned_readable))
+            return CANOPUS_SVC_ERR_ACCESS;
+        if (owned_readable && for_write) return CANOPUS_SVC_ERR_ACCESS;
+        if (readable_owned != 0) *readable_owned = owned_readable;
         used = svc_append(out->path, 0u, canonical);
         if (used >= SVC_FS_PATH_MAX) return CANOPUS_SVC_ERR_ARGUMENT;
         out->path[used] = '\0';
@@ -395,6 +453,12 @@ static int32_t svc_fs_resolve(const struct canopus_context_v1 *ctx, const char *
     if (used >= SVC_FS_PATH_MAX) return CANOPUS_SVC_ERR_ARGUMENT;
     out->path[used] = '\0';
     return CANOPUS_SVC_OK;
+}
+
+static int32_t svc_fs_resolve(const struct canopus_context_v1 *ctx,
+                              const char *name, struct svc_fs_path *out)
+{
+    return svc_fs_resolve_mode(ctx, name, out, 0, 0);
 }
 
 /* For reads, a bundled basename shadows the legacy copy in private data.
@@ -503,7 +567,7 @@ static int32_t svc_fs_open_flags(const struct canopus_context_v1 *ctx,
         (!write && (flags & (CANOPUS_FS_APPEND | CANOPUS_FS_CREATE | CANOPUS_FS_TRUNC)) != 0u)) {
         return CANOPUS_SVC_ERR_ARGUMENT;
     }
-    rc = svc_fs_resolve(ctx, name, &p);
+    rc = svc_fs_resolve_mode(ctx, name, &p, write, 0);
     if (rc != CANOPUS_SVC_OK) return rc;
     for (i = 0u; i < CANOPUS_FS_MAX_OPEN; i++) {
         if (s_fd[ctx->slot][i] == 0) break;
@@ -604,7 +668,7 @@ static int32_t svc_fs_remove(const struct canopus_context_v1 *ctx, const char *n
     struct svc_fs_path p;
     int32_t rc;
     if (!svc_fs_ready(ctx)) return CANOPUS_SVC_ERR_UNSUPPORTED;
-    rc = svc_fs_resolve(ctx, name, &p);
+    rc = svc_fs_resolve_mode(ctx, name, &p, 1, 0);
     if (rc != CANOPUS_SVC_OK) return rc;
     rc = s_sup->platform->file_remove(s_sup->platform_cookie, p.path);
     return rc < 0 ? svc_errno(rc) : CANOPUS_SVC_OK;
@@ -618,9 +682,9 @@ static int32_t svc_fs_rename(const struct canopus_context_v1 *ctx,
     if (!svc_fs_ready(ctx) || s_sup->platform->file_rename == 0) {
         return CANOPUS_SVC_ERR_UNSUPPORTED;
     }
-    rc = svc_fs_resolve(ctx, old_path, &from);
+    rc = svc_fs_resolve_mode(ctx, old_path, &from, 1, 0);
     if (rc != CANOPUS_SVC_OK) return rc;
-    rc = svc_fs_resolve(ctx, new_path, &to);
+    rc = svc_fs_resolve_mode(ctx, new_path, &to, 1, 0);
     if (rc != CANOPUS_SVC_OK) return rc;
     svc_fs_ensure(&to);
     rc = s_sup->platform->file_rename(s_sup->platform_cookie, from.path, to.path);
@@ -672,7 +736,7 @@ static int32_t svc_fs_mkdir(const struct canopus_context_v1 *ctx, const char *pa
     struct svc_fs_path p;
     int32_t rc;
     if (!svc_fs_ready(ctx) || s_sup->platform->dir_mkdir == 0) return CANOPUS_SVC_ERR_UNSUPPORTED;
-    rc = svc_fs_resolve(ctx, path, &p);
+    rc = svc_fs_resolve_mode(ctx, path, &p, 1, 0);
     if (rc != CANOPUS_SVC_OK) return rc;
     svc_fs_ensure(&p);
     rc = s_sup->platform->dir_mkdir(s_sup->platform_cookie, p.path);
@@ -686,7 +750,7 @@ static int32_t svc_fs_rmdir(const struct canopus_context_v1 *ctx, const char *pa
     if (!svc_fs_ready(ctx) || s_sup->platform->dir_remove == 0) {
         return CANOPUS_SVC_ERR_UNSUPPORTED;
     }
-    rc = svc_fs_resolve(ctx, path, &p);
+    rc = svc_fs_resolve_mode(ctx, path, &p, 1, 0);
     if (rc != CANOPUS_SVC_OK) return rc;
     rc = s_sup->platform->dir_remove(s_sup->platform_cookie, p.path);
     return rc < 0 ? svc_errno(rc) : CANOPUS_SVC_OK;

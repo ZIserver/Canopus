@@ -1434,17 +1434,31 @@ TEST(fs_reaches_any_path_but_canopus_state_and_keeps_modules_apart)
     CHECK(h >= 0); /* its own private directory by absolute path */
     CHECK_EQ(ctx->fs->close(ctx, h), CANOPUS_SVC_OK);
 
-    /* Canopus's own state is out of reach for every operation and spelling */
+    /* Canopus's own state is out of reach for every operation and spelling.
+     * /data/canopus is readable framework state: a file manager that cannot show
+     * the framework's own directory is misleading about what is on the device,
+     * and it holds nothing a module cannot already see through its own services.
+     * Every mutation of it stays refused, another module's trees stay fully
+     * refused, and the control nodes stay refused for everything. */
     for (i = 0u; i < sizeof(protected_paths) / sizeof(protected_paths[0]); i++) {
         const char *path = protected_paths[i];
-        CHECK_EQ(ctx->fs->open(ctx, path, CANOPUS_FS_READ), CANOPUS_SVC_ERR_ACCESS);
+        int other_module = strstr(path, "m.mod.other") != 0 ||
+                           strstr(path, "m.mod.portable.x") != 0 ||
+                           strstr(path, "m.mod.portablex") != 0 ||
+                           strstr(path, "M.mod.portable") != 0;
+        int control = strncmp(path, "/dev/canopus", 12) == 0 ||
+                      strncmp(path, "/canopus", 8) == 0;
+        int framework = !other_module && !control;
         CHECK_EQ(ctx->fs->open(ctx, path, CANOPUS_FS_WRITE), CANOPUS_SVC_ERR_ACCESS);
         CHECK_EQ(ctx->fs->remove(ctx, path), CANOPUS_SVC_ERR_ACCESS);
         CHECK_EQ(ctx->fs->mkdir(ctx, path), CANOPUS_SVC_ERR_ACCESS);
-        CHECK_EQ(ctx->fs->stat(ctx, path, &st), CANOPUS_SVC_ERR_ACCESS);
         CHECK_EQ(ctx->fs->rename(ctx, path, "moved.bin"), CANOPUS_SVC_ERR_ACCESS);
         CHECK_EQ(ctx->fs->rename(ctx, "cache/a.txt", path), CANOPUS_SVC_ERR_ACCESS);
-        CHECK(ctx->fs->opendir(ctx, path) == 0);
+        if (!framework) {
+            CHECK_EQ(ctx->fs->open(ctx, path, CANOPUS_FS_READ), CANOPUS_SVC_ERR_ACCESS);
+            CHECK_EQ(ctx->fs->stat(ctx, path, &st), CANOPUS_SVC_ERR_ACCESS);
+            CHECK(ctx->fs->opendir(ctx, path) == 0);
+        }
     }
     CHECK_EQ(other->fs->open(other, "/data/canopus/m.mod.portable/cache/a.txt", CANOPUS_FS_READ),
              CANOPUS_SVC_ERR_ACCESS);
