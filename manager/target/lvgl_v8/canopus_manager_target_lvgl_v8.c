@@ -2030,7 +2030,13 @@ static int32_t target_ui_apply(
         void *object;
         int32_t gap = 4;
 
-        primary = snapshot->strings + node->primary_off;
+        /* A node with no primary string still has an offset, and offset 0 is the
+         * first interned string -- the page title. Taking the pointer without
+         * checking the length drew "Corona" as the label of every button and
+         * caption the module left empty. */
+        primary = node->primary_len != 0u
+                      ? snapshot->strings + node->primary_off
+                      : "";
 #if defined(CANOPUS_MGR_HAS_MODULE_UI) && defined(CANOPUS_MGR_TITLE_USER_DATA)
         if (node->type == CANOPUS_UI_NODE_NAVIGATION_PAGE &&
             backend->page_index == CANOPUS_TARGET_PAGE_MODULE_UI) {
