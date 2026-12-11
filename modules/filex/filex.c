@@ -30,7 +30,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FILEX_VERSION "0.3.2"
+#define FILEX_VERSION "0.3.3"
 
 /* Frames the plugin sends. */
 #define FILEX_OP_BEGIN 1u
@@ -93,6 +93,10 @@ struct filex_state {
     struct filex_entry entries[FILEX_ENTRIES + 1u];
     uint32_t entry_count;
     uint32_t scan_skipped;
+    uint32_t scan_long;   /* name too long for a page row */
+    uint32_t scan_join;   /* cwd + name did not fit a path */
+    uint32_t scan_stat;   /* stat refused the joined path */
+    char scan_bad_name[FILEX_NAME_MAX + 1u]; /* first name stat refused */
     uint8_t opened;
     uint8_t detail;
     uint32_t selected;
@@ -190,9 +194,10 @@ static void fx_parent(char *out, uint32_t cap, const char *path)
 /* Reads one directory into s_state.entries. Directories sort first so the page
  * can show them together; the order is otherwise the filesystem's.
  *
- * Every way this can fail is recorded rather than collapsing into an empty
- * listing: an empty answer and an unreadable directory look identical to the
- * plugin otherwise, which is what made this undiagnosable. */
+ * Every way this can fail is counted separately rather than collapsing into one
+ * "skipped" total: a name that is too long, a path that does not fit, and a
+ * stat that refuses are three different problems with three different fixes.
+ * The first refused name is kept so a garbage directory record is visible. */
 #define FILEX_SCAN_OK 0u
 #define FILEX_SCAN_NO_SERVICE 1u
 #define FILEX_SCAN_NO_DIR 2u
@@ -203,9 +208,12 @@ static int fx_scan(const char *path)
     const struct canopus_context_v1 *ctx = s_state.ctx;
     void *dir;
     struct canopus_fs_dirent entry;
-    uint32_t skipped = 0u;
     s_state.entry_count = 0u;
     s_state.scan_skipped = 0u;
+    s_state.scan_long = 0u;
+    s_state.scan_join = 0u;
+    s_state.scan_stat = 0u;
+    s_state.scan_bad_name[0] = '\0';
     if (ctx == 0 || ctx->fs == 0 || ctx->fs->opendir == 0 ||
         ctx->fs->readdir == 0 || ctx->fs->closedir == 0)
         return FILEX_SCAN_NO_SERVICE;
@@ -218,18 +226,24 @@ static int fx_scan(const char *path)
         struct filex_entry *slot;
         uint32_t at, n = fx_len(entry.name, sizeof(entry.name));
         if (n == 0u || n > FILEX_NAME_MAX) {
-            skipped++;
+            s_state.scan_long++;
+            s_state.scan_skipped++;
             continue;
         }
         if ((n == 1u && entry.name[0] == '.') ||
             (n == 2u && entry.name[0] == '.' && entry.name[1] == '.'))
             continue;
         if (fx_join(child, sizeof(child), path, entry.name, n) != 0) {
-            skipped++;
+            s_state.scan_join++;
+            s_state.scan_skipped++;
             continue;
         }
         if (ctx->fs->stat(ctx, child, &st) != 0) {
-            skipped++;
+            s_state.scan_stat++;
+            s_state.scan_skipped++;
+            if (s_state.scan_bad_name[0] == '\0')
+                fx_copy(s_state.scan_bad_name, sizeof(s_state.scan_bad_name),
+                        entry.name, n);
             continue;
         }
         /* Keep directories at the front: a directory goes after the last
@@ -245,7 +259,7 @@ static int fx_scan(const char *path)
             slot = &s_state.entries[s_state.entry_count];
         }
         if (s_state.entry_count >= FILEX_ENTRIES) {
-            skipped++;
+            s_state.scan_skipped++;
             continue;
         }
         fx_copy(slot->name, sizeof(slot->name), entry.name, n);
@@ -254,7 +268,6 @@ static int fx_scan(const char *path)
         s_state.entry_count++;
     }
     (void)ctx->fs->closedir(ctx, dir);
-    s_state.scan_skipped = skipped;
     return FILEX_SCAN_OK;
 }
 
@@ -340,17 +353,42 @@ static void fx_send_listing(const char *path)
     }
     if (used > 0u && body[used - 1u] == '\n') used--;
     /* Entries the directory had but this build could not show, and a truncated
-     * body, are both reported so a partial listing is never read as complete. */
+     * body, are both reported so a partial listing is never read as complete.
+     * The breakdown names the failing step and the first refused entry, since
+     * "93 items unreadable" alone does not say which check refused them. */
     if (s_state.scan_skipped != 0u || i < s_state.entry_count) {
         static const char pfx[] = "skip ";
         uint32_t count = s_state.scan_skipped + (s_state.entry_count - i);
+        uint32_t v = count, d = 0u, k;
         char num[11];
-        uint32_t d = 0u, v = count;
         used = 0u;
-        for (uint32_t k = 0u; pfx[k] != '\0'; k++) body[used++] = pfx[k];
+        for (k = 0u; pfx[k] != '\0'; k++) body[used++] = pfx[k];
         if (v == 0u) num[d++] = '0';
         while (v > 0u) { num[d++] = (char)('0' + (v % 10u)); v /= 10u; }
         while (d > 0u) body[used++] = num[--d];
+        /* " long=<n> join=<n> stat=<n> first=<name>" */
+        {
+            static const char *const keys[] = {" long=", " join=", " stat=", " first="};
+            const uint32_t vals[3] = {s_state.scan_long, s_state.scan_join,
+                                      s_state.scan_stat};
+            for (k = 0u; k < 4u; k++) {
+                const char *key = keys[k];
+                while (*key != '\0' && used + 1u < sizeof(body))
+                    body[used++] = *key++;
+                if (k == 3u) {
+                    for (uint32_t j = 0u; s_state.scan_bad_name[j] != '\0' &&
+                         used + 1u < sizeof(body); j++)
+                        body[used++] = s_state.scan_bad_name[j];
+                } else {
+                    v = vals[k];
+                    d = 0u;
+                    if (v == 0u) num[d++] = '0';
+                    while (v > 0u) { num[d++] = (char)('0' + (v % 10u)); v /= 10u; }
+                    while (d > 0u && used + 1u < sizeof(body)) body[used++] = num[--d];
+                }
+            }
+        }
+        body[used] = '\0';
         fx_reply_text(body);
         return;
     }

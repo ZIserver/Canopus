@@ -2,13 +2,13 @@ schema = 1
 
 [module]
 id = "filex"
-version = "0.3.2"
-version_code = 5
+version = "0.3.3"
+version_code = 6
 kind = "target"
 language = "c"
 lifecycle = "resident-after-activation"
 canopus_abi = "2"
-description = "receive files from AstroBox plugins over CanopusConnect and keep them in the module data dir"
+description = "browse the watch filesystem and move files to/from an AstroBox plugin over CanopusConnect"
 
 # fs and connect are not in the target capability vocabulary, so availability is
 # checked at runtime with canopus_services_has instead of declared here.
