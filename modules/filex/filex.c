@@ -87,10 +87,12 @@ struct filex_state {
     char path[FILEX_PATH_MAX];
     /* Outbound push, so a second request cannot interleave with the first. */
     uint8_t pushing;
-    /* Directory the page and the plugin are looking at. */
+    /* Directory the page and the plugin are looking at. One spare slot so a
+     * directory can be inserted without overflowing the array. */
     char cwd[FILEX_PATH_MAX];
-    struct filex_entry entries[FILEX_ENTRIES];
+    struct filex_entry entries[FILEX_ENTRIES + 1u];
     uint32_t entry_count;
+    uint32_t scan_skipped;
     uint8_t opened;
     uint8_t detail;
     uint32_t selected;
@@ -145,6 +147,15 @@ static void fx_reply(uint8_t status, uint32_t written, uint32_t size)
     (void)ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, frame, sizeof(frame));
 }
 
+static void fx_reply_text(const char *text)
+{
+    const struct canopus_context_v1 *ctx = s_state.ctx;
+    uint32_t n;
+    if (ctx == 0 || ctx->connect == 0 || ctx->connect->send == 0) return;
+    n = fx_len(text, CANOPUS_CONNECT_DATA_MAX);
+    (void)ctx->connect->send(ctx, CANOPUS_CONNECT_TEXT, text, n);
+}
+
 /* Joins cwd and a child name. A cwd of "/" yields "/name". Returns 0 on
  * success, -1 when the result would not fit. */
 static int fx_join(char *out, uint32_t cap, const char *base, const char *name,
@@ -177,49 +188,74 @@ static void fx_parent(char *out, uint32_t cap, const char *path)
 }
 
 /* Reads one directory into s_state.entries. Directories sort first so the page
- * can show them together; the order is otherwise the filesystem's. */
+ * can show them together; the order is otherwise the filesystem's.
+ *
+ * Every way this can fail is recorded rather than collapsing into an empty
+ * listing: an empty answer and an unreadable directory look identical to the
+ * plugin otherwise, which is what made this undiagnosable. */
+#define FILEX_SCAN_OK 0u
+#define FILEX_SCAN_NO_SERVICE 1u
+#define FILEX_SCAN_NO_DIR 2u
+#define FILEX_SCAN_NO_STAT 3u
+
 static int fx_scan(const char *path)
 {
     const struct canopus_context_v1 *ctx = s_state.ctx;
     void *dir;
     struct canopus_fs_dirent entry;
+    uint32_t skipped = 0u;
     s_state.entry_count = 0u;
+    s_state.scan_skipped = 0u;
     if (ctx == 0 || ctx->fs == 0 || ctx->fs->opendir == 0 ||
         ctx->fs->readdir == 0 || ctx->fs->closedir == 0)
-        return -1;
+        return FILEX_SCAN_NO_SERVICE;
+    if (ctx->fs->stat == 0) return FILEX_SCAN_NO_STAT;
     dir = ctx->fs->opendir(ctx, path);
-    if (dir == 0) return -1;
+    if (dir == 0) return FILEX_SCAN_NO_DIR;
     while (ctx->fs->readdir(ctx, dir, &entry) == 0) {
         struct canopus_fs_stat st;
         char child[FILEX_PATH_MAX];
         struct filex_entry *slot;
-        uint32_t n = fx_len(entry.name, sizeof(entry.name));
-        if (n == 0u || n > FILEX_NAME_MAX) continue;
+        uint32_t at, n = fx_len(entry.name, sizeof(entry.name));
+        if (n == 0u || n > FILEX_NAME_MAX) {
+            skipped++;
+            continue;
+        }
         if ((n == 1u && entry.name[0] == '.') ||
             (n == 2u && entry.name[0] == '.' && entry.name[1] == '.'))
             continue;
-        if (fx_join(child, sizeof(child), path, entry.name, n) != 0) continue;
-        if (ctx->fs->stat == 0 || ctx->fs->stat(ctx, child, &st) != 0) continue;
-        /* Keep directories at the front: append a directory after the last
-         * directory, a file after the last file. */
+        if (fx_join(child, sizeof(child), path, entry.name, n) != 0) {
+            skipped++;
+            continue;
+        }
+        if (ctx->fs->stat(ctx, child, &st) != 0) {
+            skipped++;
+            continue;
+        }
+        /* Keep directories at the front: a directory goes after the last
+         * directory, a file after the last file. The shift needs one free
+         * slot, so the array is sized FILEX_ENTRIES + 1. */
         if (entry.is_dir) {
-            uint32_t at = 0u;
+            at = 0u;
             while (at < s_state.entry_count && s_state.entries[at].is_dir) at++;
             for (uint32_t i = s_state.entry_count; i > at; i--)
                 s_state.entries[i] = s_state.entries[i - 1u];
             slot = &s_state.entries[at];
         } else {
-            if (s_state.entry_count >= FILEX_ENTRIES) continue;
             slot = &s_state.entries[s_state.entry_count];
         }
-        if (s_state.entry_count >= FILEX_ENTRIES) continue;
+        if (s_state.entry_count >= FILEX_ENTRIES) {
+            skipped++;
+            continue;
+        }
         fx_copy(slot->name, sizeof(slot->name), entry.name, n);
         slot->size = st.size;
         slot->is_dir = entry.is_dir;
         s_state.entry_count++;
     }
     (void)ctx->fs->closedir(ctx, dir);
-    return 0;
+    s_state.scan_skipped = skipped;
+    return FILEX_SCAN_OK;
 }
 
 static void fx_discard_transfer(void)
@@ -268,8 +304,12 @@ static void fx_send_listing(const char *path)
 {
     static char body[4096];
     uint32_t used = 0u, i;
-    if (fx_scan(path) != 0) {
-        fx_send_list_body("", 0u);
+    int rc = fx_scan(path);
+    if (rc != FILEX_SCAN_OK) {
+        /* A distinct answer per failure so an unreadable directory is never
+         * mistaken for an empty one. */
+        static const char *const why[] = {"err nosvc", "err opendir", "err stat"};
+        fx_reply_text(why[rc - 1u]);
         return;
     }
     for (i = 0u; i < s_state.entry_count; i++) {
@@ -291,6 +331,25 @@ static void fx_send_listing(const char *path)
         body[used++] = '\n';
     }
     if (used > 0u && body[used - 1u] == '\n') used--;
+    if (s_state.scan_skipped != 0u) {
+        /* Entries the directory had but this build could not show: reported so
+         * a partial listing is never read as a complete one. */
+        used = 0u;
+        {
+            static const char pfx[] = "skip ";
+            for (i = 0u; pfx[i] != '\0' && used + 1u < sizeof(body); i++)
+                body[used++] = pfx[i];
+        }
+        {
+            char num[11];
+            uint32_t d = 0u, v = s_state.scan_skipped;
+            if (v == 0u) num[d++] = '0';
+            while (v > 0u) { num[d++] = (char)('0' + (v % 10u)); v /= 10u; }
+            while (d > 0u && used + 1u < sizeof(body)) body[used++] = num[--d];
+        }
+        fx_send_list_body(body, used);
+        return;
+    }
     fx_send_list_body(body, used);
 }
 
