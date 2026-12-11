@@ -30,7 +30,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FILEX_VERSION "0.3.5"
+#define FILEX_VERSION "0.3.6"
 
 /* Frames the plugin sends. */
 #define FILEX_OP_BEGIN 1u
@@ -255,6 +255,14 @@ static int fx_scan(const char *path)
             uint32_t size = 0u;
             if (ctx->fs->stat(ctx, child, &st) == 0) size = st.size;
             else s_state.scan_nosize++;
+            /* The bound is checked before anything is moved. A directory is
+             * inserted by shifting the tail up, so checking afterwards left a
+             * duplicated entry behind on every overflow: entries[at] and
+             * entries[at+1] became the same record while the count stayed put. */
+            if (s_state.entry_count >= FILEX_ENTRIES) {
+                s_state.scan_skipped++;
+                continue;
+            }
             /* Keep directories at the front: a directory goes after the last
              * directory, a file after the last file. The shift needs one free
              * slot, so the array is sized FILEX_ENTRIES + 1. */
@@ -266,10 +274,6 @@ static int fx_scan(const char *path)
                 slot = &s_state.entries[at];
             } else {
                 slot = &s_state.entries[s_state.entry_count];
-            }
-            if (s_state.entry_count >= FILEX_ENTRIES) {
-                s_state.scan_skipped++;
-                continue;
             }
             fx_copy(slot->name, sizeof(slot->name), entry.name, n);
             slot->size = size;
