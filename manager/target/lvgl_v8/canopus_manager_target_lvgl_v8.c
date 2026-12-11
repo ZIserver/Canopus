@@ -1244,6 +1244,10 @@ static int target_find_row(struct canopus_target_ui_backend *backend,
  * flag is set. */
 #define CANOPUS_TARGET_FLAG_CLICKABLE UINT32_C(0x02)
 #define CANOPUS_TARGET_FLAG_HIDDEN UINT32_C(0x01)
+/* LVGL v8 obj_flag_t. The firmware clears 0x10 on containers it wants fixed
+ * (four call sites in this image, e.g. 0x0C2D2B66 and 0x0C4502B4), which
+ * identifies it as LV_OBJ_FLAG_SCROLLABLE; 0x05 is HIDDEN|CLICKABLE. */
+#define CANOPUS_TARGET_FLAG_SCROLLABLE UINT32_C(0x10)
 
 static void target_set_flag(void *object, uint32_t flag, uint32_t on)
 {
@@ -2118,6 +2122,13 @@ static int32_t target_ui_apply(
                     if (body == NULL) return -1;
                     target_unpadded(body);
                     target_transparent(body);
+                    /* A module lays its own nodes out absolutely from the
+                     * authored margins, so this container must not scroll: with
+                     * LV_OBJ_FLAG_SCROLLABLE left on, a drag panned the whole
+                     * page sideways into empty space. A module that wants a
+                     * scrollable surface declares virtual content on a SCROLL
+                     * node, which the backend answers through control(). */
+                    target_set_flag(body, CANOPUS_TARGET_FLAG_SCROLLABLE, 0u);
                     set_size(body, CANOPUS_MGR_SCREEN_WIDTH,
                              CANOPUS_SUP_DISPLAY_HEIGHT - CANOPUS_MGR_CONTENT_TOP);
                     align_to(body, backend->root, CANOPUS_TARGET_ALIGN_TOP_MID,
