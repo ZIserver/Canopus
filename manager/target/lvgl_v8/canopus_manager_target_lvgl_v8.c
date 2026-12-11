@@ -1075,6 +1075,89 @@ static void *target_module_font(int16_t size)
     return target_font_cache[size];
 }
 
+/* Module-page scroll bookkeeping. No target in this tree has a recovered
+ * scrollable widget for the v8 module surface, and a module that declares
+ * virtual content lays its own rows out absolutely from its offset, so the
+ * backend is not the thing that moves pixels: it records the metrics the module
+ * published and clamps the offset the caller asks for. CAP_SCROLL and
+ * CAP_VIRTUAL_CONTENT therefore describe a real contract (query/scroll-to on a
+ * scroll node) without pretending LVGL scrolls a container that does not exist.
+ * A drag gesture is only possible once the module forwards one; the offset it
+ * passes back is applied by the module itself on the next render. */
+#define TARGET_SCROLL_SLOTS 4u
+struct target_scroll_state {
+    uint32_t key;
+    int32_t y;
+    int32_t viewport;
+    int32_t content;
+};
+static struct target_scroll_state target_scroll[TARGET_SCROLL_SLOTS];
+
+static void target_scroll_record(canopus_ui_node_id key, int32_t y,
+                                 int32_t viewport, int32_t content)
+{
+    struct target_scroll_state *slot = NULL;
+    uint32_t i;
+    for (i = 0u; i < TARGET_SCROLL_SLOTS; i++) {
+        if (target_scroll[i].key == key) {
+            slot = &target_scroll[i];
+            break;
+        }
+    }
+    if (slot == NULL) {
+        for (i = 0u; i < TARGET_SCROLL_SLOTS; i++) {
+            if (target_scroll[i].key == 0u) {
+                slot = &target_scroll[i];
+                break;
+            }
+        }
+    }
+    if (slot == NULL) return;
+    slot->key = key;
+    slot->y = y > 0 ? y : 0;
+    slot->viewport = viewport > 0 ? viewport : 0;
+    slot->content = content > 0 ? content : 0;
+}
+
+static struct target_scroll_state *target_scroll_find(canopus_ui_node_id key)
+{
+    uint32_t i;
+    for (i = 0u; i < TARGET_SCROLL_SLOTS; i++) {
+        if (target_scroll[i].key == key) return &target_scroll[i];
+    }
+    return NULL;
+}
+
+static int32_t target_control(void *cookie, uint32_t generation,
+                              canopus_ui_node_id key, uint32_t op,
+                              int32_t a, int32_t b, void *out)
+{
+    struct canopus_target_ui_backend *backend =
+        (struct canopus_target_ui_backend *)cookie;
+    struct target_scroll_state *slot;
+    if (backend == NULL || key == 0u) return CANOPUS_UI_ERR_ARGUMENT;
+    if (backend->rendered_generation != generation) return CANOPUS_UI_ERR_STALE;
+    slot = target_scroll_find(key);
+    if (slot == NULL) return CANOPUS_UI_ERR_STALE;
+    if (op == CANOPUS_UI_CONTROL_SCROLL_QUERY) {
+        struct canopus_ui_scroll_metrics_v1 *metrics =
+            (struct canopus_ui_scroll_metrics_v1 *)out;
+        if (metrics == NULL || a != 0 || b != 0) return CANOPUS_UI_ERR_ARGUMENT;
+        metrics->y = slot->y;
+        metrics->viewport_height = slot->viewport;
+        metrics->content_height = slot->content;
+        return CANOPUS_UI_OK;
+    }
+    if (op == CANOPUS_UI_CONTROL_SCROLL_TO) {
+        int32_t maximum = slot->content - slot->viewport;
+        if (out != NULL || b != 0 || a < 0) return CANOPUS_UI_ERR_ARGUMENT;
+        if (maximum < 0) maximum = 0;
+        slot->y = a > maximum ? maximum : a;
+        return CANOPUS_UI_OK;
+    }
+    return CANOPUS_UI_ERR_UNSUPPORTED;
+}
+
 static uint8_t target_row_kind(uint16_t node_type)
 {
     if (node_type == CANOPUS_UI_NODE_SWITCH_ROW) {
@@ -1843,9 +1926,18 @@ static int32_t target_ui_apply(
         /* LIST and SCROLL are grouping containers: this firmware has no
          * recovered scrollable list widget, so their children are laid out
          * absolutely against the content root like every other module node.
-         * DIALOG is handled earlier by target_find_dialog. */
+         * DIALOG is handled earlier by target_find_dialog. A node that declares
+         * virtual content also publishes the metrics control() answers with. */
         if (type == CANOPUS_UI_NODE_LIST || type == CANOPUS_UI_NODE_SCROLL ||
             type == CANOPUS_UI_NODE_DIALOG) {
+            if (type != CANOPUS_UI_NODE_DIALOG &&
+                (snapshot->visuals[i].flags &
+                 CANOPUS_UI_VISUAL_FLAG_VIRTUAL_CONTENT) != 0u) {
+                target_scroll_record(snapshot->nodes[i].key,
+                                     snapshot->visuals[i].scroll_y,
+                                     snapshot->layouts[i].height,
+                                     (int32_t)snapshot->visuals[i].content_height);
+            }
             continue;
         }
         /* DIVIDER and SPACER carry no object of their own; they only affect
@@ -2549,9 +2641,10 @@ static const struct canopus_ui_backend_v1 module_ui_backend_api = {
         CANOPUS_UI_CAP_VALUES | CANOPUS_UI_CAP_IMAGE | CANOPUS_UI_CAP_PROGRESS |
         CANOPUS_UI_CAP_STYLE | CANOPUS_UI_CAP_EXTENDED_COMPONENTS |
         CANOPUS_UI_CAP_VISUAL | CANOPUS_UI_CAP_FONT |
-        CANOPUS_UI_CAP_IMAGE_FIT_CONTAIN,
+        CANOPUS_UI_CAP_IMAGE_FIT_CONTAIN | CANOPUS_UI_CAP_SCROLL |
+        CANOPUS_UI_CAP_VIRTUAL_CONTENT,
     target_ui_apply,
-    0,
+    target_control,
 };
 
 static struct canopus_target_page_context *context_for_native(
