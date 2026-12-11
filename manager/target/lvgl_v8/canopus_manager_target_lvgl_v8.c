@@ -1540,11 +1540,7 @@ static void target_dialog_dismiss(struct canopus_target_ui_backend *backend)
     }
     scroll_target = backend->content_root != NULL ? backend->content_root
                                                   : backend->root;
-    /* A module page keeps its surface fixed: the module scrolls it through the
-     * SCROLL metrics contract, so a modal must not hand the container back to
-     * the native drag and let the whole page pan away. */
-    if (scroll_target != NULL &&
-        backend->page_index != CANOPUS_TARGET_PAGE_MODULE_UI) {
+    if (scroll_target != NULL) {
         target_set_flag(scroll_target, UINT32_C(0x10), 1u);
     }
 }
@@ -2181,7 +2177,12 @@ static int32_t target_ui_apply(
                         backend->page_title, backend->header_title);
 #endif
                 }
-                target_set_flag(backend->content_root, UINT32_C(0x10), 0u);
+                /* The module surface does keep the native vertical drag: it is
+                 * the only scroll source this firmware has for it. The horizontal
+                 * pan that came with it was the module's own content exceeding
+                 * the panel width, so the fix belongs in that content, not in a
+                 * flag that also removes the scroll the user needs. */
+                target_set_flag(backend->content_root, UINT32_C(0x10), 1u);
                 target_set_hidden(backend->content_root, 0u);
                 continue;
             }
