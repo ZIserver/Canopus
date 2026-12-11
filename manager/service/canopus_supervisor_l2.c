@@ -60,7 +60,13 @@ static int l2_native_timer_start(uintptr_t loop_addr, void *timer,
 #define L2_RX_SLOTS 16u
 #define L2_RX_FALLBACK_SLOTS 4u
 #define L2_QUEUE_SIZE 4u
-#define L2_EVENT_QUEUE_SIZE 2u
+/* A module event burst is not one frame: a directory listing arrives as
+ * LIST_BEGIN, one LIST_DATA and LIST_END, and a pushed file as START, DATA and
+ * END. With two slots the third frame of the first listing was refused with
+ * BUSY and dropped, so a three-frame answer could never arrive complete. Four
+ * slots hold that burst plus one spare; the resident budget has no room for
+ * more (each slot is a full 548-byte frame). */
+#define L2_EVENT_QUEUE_SIZE 4u
 /* Requests one owner tick may serve: as many as the response queue can take. A phone that keeps
  * several CanopusConnect messages in flight has them answered in one 10 ms tick instead of one
  * per tick, so the tick period stops being the throughput ceiling. */

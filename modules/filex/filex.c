@@ -30,7 +30,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FILEX_VERSION "0.3.1"
+#define FILEX_VERSION "0.3.2"
 
 /* Frames the plugin sends. */
 #define FILEX_OP_BEGIN 1u
@@ -275,16 +275,22 @@ static void fx_discard_transfer(void)
 }
 
 /* Sends a text body as LIST_BEGIN / LIST_DATA / LIST_END so a directory larger
- * than one frame arrives intact and the plugin can verify the offsets. */
-static void fx_send_list_body(const char *body, uint32_t total)
+ * than one frame arrives intact and the plugin can verify the offsets.
+ *
+ * The event queue behind connect->send has finite depth and refuses a frame
+ * with BUSY when it is full. Dropping the frame silently produced a listing
+ * that began and never ended, which the plugin could not tell from an empty
+ * directory. A refused frame aborts the whole body instead. */
+static int fx_send_list_body(const char *body, uint32_t total)
 {
     const struct canopus_context_v1 *ctx = s_state.ctx;
     uint8_t head[5u];
     uint32_t off = 0u;
-    if (ctx == 0 || ctx->connect == 0 || ctx->connect->send == 0) return;
+    if (ctx == 0 || ctx->connect == 0 || ctx->connect->send == 0) return -1;
     head[0] = FILEX_EV_LIST_BEGIN;
     fx_put_u32(head + 1u, total);
-    (void)ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, head, sizeof(head));
+    if (ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, head, sizeof(head)) < 0)
+        return -1;
     while (off < total) {
         uint8_t frame[5u + FILEX_CHUNK];
         uint32_t n = total - off;
@@ -293,11 +299,11 @@ static void fx_send_list_body(const char *body, uint32_t total)
         fx_put_u32(frame + 1u, off);
         for (uint32_t i = 0u; i < n; i++) frame[5u + i] = (uint8_t)body[off + i];
         if (ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, frame, 5u + n) < 0)
-            break;
+            return -1;
         off += n;
     }
     head[0] = FILEX_EV_LIST_END;
-    (void)ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, head, 1u);
+    return ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, head, 1u) < 0 ? -1 : 0;
 }
 
 static void fx_send_listing(const char *path)
@@ -312,6 +318,8 @@ static void fx_send_listing(const char *path)
         fx_reply_text(why[rc - 1u]);
         return;
     }
+    /* One entry per line, capped so a burst still fits the event queue behind
+     * connect->send: LIST_BEGIN + 1 DATA + LIST_END is three frames. */
     for (i = 0u; i < s_state.entry_count; i++) {
         const struct filex_entry *e = &s_state.entries[i];
         uint32_t name_len = fx_len(e->name, sizeof(e->name));
@@ -319,7 +327,7 @@ static void fx_send_listing(const char *path)
         char num[11];
         while (v >= 10u) { v /= 10u; digits++; }
         /* name + tab + digits + tab + type + newline */
-        if (used + name_len + digits + 4u > sizeof(body) - 1u) break;
+        if (used + name_len + digits + 4u > FILEX_CHUNK) break;
         for (d = 0u; d < name_len; d++) body[used++] = e->name[d];
         body[used++] = '\t';
         d = digits;
@@ -331,26 +339,22 @@ static void fx_send_listing(const char *path)
         body[used++] = '\n';
     }
     if (used > 0u && body[used - 1u] == '\n') used--;
-    if (s_state.scan_skipped != 0u) {
-        /* Entries the directory had but this build could not show: reported so
-         * a partial listing is never read as a complete one. */
+    /* Entries the directory had but this build could not show, and a truncated
+     * body, are both reported so a partial listing is never read as complete. */
+    if (s_state.scan_skipped != 0u || i < s_state.entry_count) {
+        static const char pfx[] = "skip ";
+        uint32_t count = s_state.scan_skipped + (s_state.entry_count - i);
+        char num[11];
+        uint32_t d = 0u, v = count;
         used = 0u;
-        {
-            static const char pfx[] = "skip ";
-            for (i = 0u; pfx[i] != '\0' && used + 1u < sizeof(body); i++)
-                body[used++] = pfx[i];
-        }
-        {
-            char num[11];
-            uint32_t d = 0u, v = s_state.scan_skipped;
-            if (v == 0u) num[d++] = '0';
-            while (v > 0u) { num[d++] = (char)('0' + (v % 10u)); v /= 10u; }
-            while (d > 0u && used + 1u < sizeof(body)) body[used++] = num[--d];
-        }
-        fx_send_list_body(body, used);
+        for (uint32_t k = 0u; pfx[k] != '\0'; k++) body[used++] = pfx[k];
+        if (v == 0u) num[d++] = '0';
+        while (v > 0u) { num[d++] = (char)('0' + (v % 10u)); v /= 10u; }
+        while (d > 0u) body[used++] = num[--d];
+        fx_reply_text(body);
         return;
     }
-    fx_send_list_body(body, used);
+    (void)fx_send_list_body(body, used);
 }
 
 /* Streams one file out as PUSH_START / PUSH_DATA / PUSH_END. The plugin
