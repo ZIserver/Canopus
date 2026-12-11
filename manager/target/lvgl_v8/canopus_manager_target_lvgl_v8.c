@@ -2930,6 +2930,14 @@ static int module_page_system_back(struct firmware_page_descriptor *page,
     /* Zero keeps the stock exit transition */
 #if defined(CANOPUS_MGR_APPINFO_1028)
     if (payload == NULL || payload[8] != 0x48u || payload[9] != 0u ||
+#elif defined(CANOPUS_MGR_APPINFO_N66)
+    /* n66 has no recovered back phase: the payload byte this callback receives
+     * was never verified against a value, and requiring one made the callback
+     * answer 0 for every gesture, so a module page could not be left at all.
+     * The Manager's own pages carry no extension callback and exit through the
+     * firmware default; a module page only needs on_back to decide whether it
+     * consumed the gesture. */
+    if (payload == NULL ||
 #else
     if (payload == NULL || payload[8] != 0x36u ||
 #endif
