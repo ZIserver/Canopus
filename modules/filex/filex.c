@@ -1,24 +1,26 @@
 /*
- * filex -- a file manager for the watch, driven by an AstroBox plugin.
+ * filex -- browse the watch filesystem and move files to/from an AstroBox plugin.
  *
  * Transport: CanopusConnect, the module<->plugin channel that shares the
  * Supervisor's L2 0x43 stream without touching the Manager's state. One message
- * is one frame of at most CANOPUS_CONNECT_DATA_MAX (480) bytes, so a file moves
- * as a short control frame plus a run of 475-byte data frames. This is not CPC2
- * and never goes through the install queue.
+ * is one frame of at most CANOPUS_CONNECT_DATA_MAX (480) bytes, so a payload
+ * moves as a short control frame plus a run of data frames. This is not CPC2 and
+ * never goes through the install queue.
  *
- * Files live in files/ under the module's private data dir. Relative paths are
- * resolved by the Supervisor against that dir, so nothing here needs an absolute
- * path or a directory that may not exist.
+ * Scope: the Supervisor's fs service resolves absolute paths anywhere except its
+ * own state (/data/canopus, /dev/canopus, /canopus), so this module can walk the
+ * whole filesystem. It adds no restriction of its own beyond refusing a path that
+ * cannot be canonicalised.
  *
- * Two directions:
- *   plugin -> module   BEGIN / DATA / END / ABORT / LIST / DELETE / GET
- *   module -> plugin   START / DATA / END  (the answer to GET, or a push)
+ *   plugin -> module   LIST <path> / GET <path> / DELETE <path>
+ *                      BEGIN / DATA / END / ABORT   (upload into a directory)
+ *   module -> plugin   LIST_BEGIN / LIST_DATA / LIST_END
+ *                      PUSH_START / PUSH_DATA / PUSH_END   (answer to GET)
+ *                      ACK [status][written:u32][size:u32]
  *
- * The page only uses navigation_page, section, text, status_row, action_row and
- * button. None of those are capability-gated in the runtime, and the Band 9 v8
- * module-page backend renders all of them, so this module requests no capability
- * the backend might refuse.
+ * A directory listing is a text body of "name\tsize\ttype\n" lines, where type is
+ * 'd' or 'f'. It is streamed in offset-ordered frames so a directory larger than
+ * one frame arrives intact.
  */
 #include "canopus_abi.h"
 #include "canopus_services.h"
@@ -28,8 +30,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FILEX_VERSION "0.2.0"
-#define FILEX_DIR "files"
+#define FILEX_VERSION "0.3.0"
 
 /* Frames the plugin sends. */
 #define FILEX_OP_BEGIN 1u
@@ -41,12 +42,14 @@
 #define FILEX_OP_GET 0x12u
 #define FILEX_OP_PING 0x20u
 
-/* Frames the module sends when it pushes a file out. */
-#define FILEX_EV_START 0x8Fu
-#define FILEX_EV_DATA 0x90u
-#define FILEX_EV_END 0x91u
+/* Frames the module sends. */
+#define FILEX_EV_LIST_BEGIN 0xA0u
+#define FILEX_EV_LIST_DATA 0xA1u
+#define FILEX_EV_LIST_END 0xA2u
+#define FILEX_EV_PUSH_START 0x8Fu
+#define FILEX_EV_PUSH_DATA 0x90u
+#define FILEX_EV_PUSH_END 0x91u
 
-/* Ack status codes. Everything the plugin needs to decide whether to continue. */
 #define FILEX_OK 0u
 #define FILEX_ERR_IDLE 1u
 #define FILEX_ERR_IO 2u
@@ -55,22 +58,23 @@
 #define FILEX_ERR_ARG 5u
 #define FILEX_ERR_BUSY 6u
 
+#define FILEX_PATH_MAX 200u
 #define FILEX_NAME_MAX 48u
-#define FILEX_PATH_MAX 96u
-#define FILEX_ENTRIES 16u
+#define FILEX_ENTRIES 24u
 #define FILEX_ACK_BYTES 9u
 /* DATA frame: op + offset, leaving 475 of the 480 a frame may carry. */
 #define FILEX_CHUNK 475u
 
 /* Page events. */
-#define EV_OPEN 100u   /* EV_OPEN + index opens that file */
-#define EV_BACK 200u
+#define EV_ENTRY 100u   /* EV_ENTRY + index: a directory is entered, a file opened */
+#define EV_UP 200u
 #define EV_DELETE 201u
 #define EV_PUSH 202u
 
 struct filex_entry {
     char name[FILEX_NAME_MAX + 1u];
     uint32_t size;
+    uint8_t is_dir;
 };
 
 struct filex_state {
@@ -80,15 +84,13 @@ struct filex_state {
     int32_t fd;
     uint32_t size;
     uint32_t written;
-    char name[FILEX_NAME_MAX + 1u];
     char path[FILEX_PATH_MAX];
     /* Outbound push, so a second request cannot interleave with the first. */
     uint8_t pushing;
-    /* Directory snapshot the page renders. */
-    struct filex_entry files[FILEX_ENTRIES];
-    uint32_t file_count;
-    uint32_t total_bytes;
-    /* Page state: LIST shows the directory, DETAIL one file. */
+    /* Directory the page and the plugin are looking at. */
+    char cwd[FILEX_PATH_MAX];
+    struct filex_entry entries[FILEX_ENTRIES];
+    uint32_t entry_count;
     uint8_t opened;
     uint8_t detail;
     uint32_t selected;
@@ -111,23 +113,6 @@ static void fx_copy(char *out, uint32_t cap, const char *in, uint32_t n)
     if (n >= cap) n = cap - 1u;
     for (i = 0u; i < n; i++) out[i] = in[i];
     out[n] = '\0';
-}
-
-/* A name becomes a path component under files/, so it may not escape: no
- * separators, no dot-leading names, and nothing the FS would treat specially. */
-static int fx_name_ok(const uint8_t *name, uint32_t len)
-{
-    uint32_t i;
-    if (len == 0u || len > FILEX_NAME_MAX) return 0;
-    if (name[0] == '.') return 0;
-    for (i = 0u; i < len; i++) {
-        uint8_t c = name[i];
-        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-            (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.')
-            continue;
-        return 0;
-    }
-    return 1;
 }
 
 static uint32_t fx_u32(const uint8_t *p)
@@ -160,25 +145,19 @@ static void fx_reply(uint8_t status, uint32_t written, uint32_t size)
     (void)ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, frame, sizeof(frame));
 }
 
-static void fx_reply_text(const char *text)
+/* Joins cwd and a child name. A cwd of "/" yields "/name". Returns 0 on
+ * success, -1 when the result would not fit. */
+static int fx_join(char *out, uint32_t cap, const char *base, const char *name,
+                   uint32_t name_len)
 {
-    const struct canopus_context_v1 *ctx = s_state.ctx;
-    uint32_t n;
-    if (ctx == 0 || ctx->connect == 0 || ctx->connect->send == 0) return;
-    n = fx_len(text, CANOPUS_CONNECT_DATA_MAX);
-    (void)ctx->connect->send(ctx, CANOPUS_CONNECT_TEXT, text, n);
-}
-
-/* Builds files/<name> into out. Returns 0 on success. */
-static int fx_join(char *out, uint32_t cap, const char *name, uint32_t name_len)
-{
-    uint32_t used = 0u, i;
-    for (i = 0u; FILEX_DIR[i] != '\0'; i++) {
+    uint32_t used = fx_len(base, cap), i;
+    if (used == 0u) {
+        if (cap < 2u) return -1;
+        out[used++] = '/';
+    } else if (base[used - 1u] != '/') {
         if (used + 1u >= cap) return -1;
-        out[used++] = FILEX_DIR[i];
+        out[used++] = '/';
     }
-    if (used + 1u >= cap) return -1;
-    out[used++] = '/';
     for (i = 0u; i < name_len; i++) {
         if (used + 1u >= cap) return -1;
         out[used++] = name[i];
@@ -187,37 +166,60 @@ static int fx_join(char *out, uint32_t cap, const char *name, uint32_t name_len)
     return 0;
 }
 
-/* Reads files/ into s_state. Called by the page and before every LIST reply, so
- * the device and the plugin never disagree about what is stored. */
-static void fx_scan(void)
+/* The parent of an absolute path, or "/" at the root. */
+static void fx_parent(char *out, uint32_t cap, const char *path)
+{
+    uint32_t n = fx_len(path, cap);
+    while (n > 1u && path[n - 1u] != '/') n--;
+    if (n > 1u) n--; /* drop the separator, keep the leading one */
+    if (n == 0u) n = 1u;
+    fx_copy(out, cap, path, n);
+}
+
+/* Reads one directory into s_state.entries. Directories sort first so the page
+ * can show them together; the order is otherwise the filesystem's. */
+static int fx_scan(const char *path)
 {
     const struct canopus_context_v1 *ctx = s_state.ctx;
     void *dir;
     struct canopus_fs_dirent entry;
-    s_state.file_count = 0u;
-    s_state.total_bytes = 0u;
+    s_state.entry_count = 0u;
     if (ctx == 0 || ctx->fs == 0 || ctx->fs->opendir == 0 ||
         ctx->fs->readdir == 0 || ctx->fs->closedir == 0)
-        return;
-    dir = ctx->fs->opendir(ctx, FILEX_DIR);
-    if (dir == 0) return;
-    while (s_state.file_count < FILEX_ENTRIES &&
-           ctx->fs->readdir(ctx, dir, &entry) == 0) {
+        return -1;
+    dir = ctx->fs->opendir(ctx, path);
+    if (dir == 0) return -1;
+    while (ctx->fs->readdir(ctx, dir, &entry) == 0) {
         struct canopus_fs_stat st;
-        char path[FILEX_PATH_MAX];
+        char child[FILEX_PATH_MAX];
         struct filex_entry *slot;
-        uint32_t n;
-        if (entry.is_dir) continue;
-        n = fx_len(entry.name, sizeof(entry.name));
-        if (!fx_name_ok((const uint8_t *)entry.name, n)) continue;
-        if (fx_join(path, sizeof(path), entry.name, n) != 0) continue;
-        if (ctx->fs->stat == 0 || ctx->fs->stat(ctx, path, &st) != 0) continue;
-        slot = &s_state.files[s_state.file_count++];
+        uint32_t n = fx_len(entry.name, sizeof(entry.name));
+        if (n == 0u || n > FILEX_NAME_MAX) continue;
+        if ((n == 1u && entry.name[0] == '.') ||
+            (n == 2u && entry.name[0] == '.' && entry.name[1] == '.'))
+            continue;
+        if (fx_join(child, sizeof(child), path, entry.name, n) != 0) continue;
+        if (ctx->fs->stat == 0 || ctx->fs->stat(ctx, child, &st) != 0) continue;
+        /* Keep directories at the front: append a directory after the last
+         * directory, a file after the last file. */
+        if (entry.is_dir) {
+            uint32_t at = 0u;
+            while (at < s_state.entry_count && s_state.entries[at].is_dir) at++;
+            for (uint32_t i = s_state.entry_count; i > at; i--)
+                s_state.entries[i] = s_state.entries[i - 1u];
+            slot = &s_state.entries[at];
+        } else {
+            if (s_state.entry_count >= FILEX_ENTRIES) continue;
+            slot = &s_state.entries[s_state.entry_count];
+        }
+        if (s_state.entry_count >= FILEX_ENTRIES) continue;
         fx_copy(slot->name, sizeof(slot->name), entry.name, n);
         slot->size = st.size;
-        s_state.total_bytes += st.size;
+        slot->is_dir = entry.is_dir;
+        s_state.entry_count++;
     }
     (void)ctx->fs->closedir(ctx, dir);
+    return 0;
 }
 
 static void fx_discard_transfer(void)
@@ -232,39 +234,181 @@ static void fx_discard_transfer(void)
         ctx->fs->remove != 0)
         (void)ctx->fs->remove(ctx, s_state.path);
     s_state.path[0] = '\0';
-    s_state.name[0] = '\0';
     s_state.size = 0u;
     s_state.written = 0u;
 }
 
+/* Sends a text body as LIST_BEGIN / LIST_DATA / LIST_END so a directory larger
+ * than one frame arrives intact and the plugin can verify the offsets. */
+static void fx_send_list_body(const char *body, uint32_t total)
+{
+    const struct canopus_context_v1 *ctx = s_state.ctx;
+    uint8_t head[5u];
+    uint32_t off = 0u;
+    if (ctx == 0 || ctx->connect == 0 || ctx->connect->send == 0) return;
+    head[0] = FILEX_EV_LIST_BEGIN;
+    fx_put_u32(head + 1u, total);
+    (void)ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, head, sizeof(head));
+    while (off < total) {
+        uint8_t frame[5u + FILEX_CHUNK];
+        uint32_t n = total - off;
+        if (n > FILEX_CHUNK) n = FILEX_CHUNK;
+        frame[0] = FILEX_EV_LIST_DATA;
+        fx_put_u32(frame + 1u, off);
+        for (uint32_t i = 0u; i < n; i++) frame[5u + i] = (uint8_t)body[off + i];
+        if (ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, frame, 5u + n) < 0)
+            break;
+        off += n;
+    }
+    head[0] = FILEX_EV_LIST_END;
+    (void)ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, head, 1u);
+}
+
+static void fx_send_listing(const char *path)
+{
+    static char body[4096];
+    uint32_t used = 0u, i;
+    if (fx_scan(path) != 0) {
+        fx_send_list_body("", 0u);
+        return;
+    }
+    for (i = 0u; i < s_state.entry_count; i++) {
+        const struct filex_entry *e = &s_state.entries[i];
+        uint32_t name_len = fx_len(e->name, sizeof(e->name));
+        uint32_t digits = 1u, v = e->size, d;
+        char num[11];
+        while (v >= 10u) { v /= 10u; digits++; }
+        /* name + tab + digits + tab + type + newline */
+        if (used + name_len + digits + 4u > sizeof(body) - 1u) break;
+        for (d = 0u; d < name_len; d++) body[used++] = e->name[d];
+        body[used++] = '\t';
+        d = digits;
+        v = e->size;
+        while (d > 0u) { num[d - 1u] = (char)('0' + (v % 10u)); v /= 10u; d--; }
+        for (d = 0u; d < digits; d++) body[used++] = num[d];
+        body[used++] = '\t';
+        body[used++] = e->is_dir ? 'd' : 'f';
+        body[used++] = '\n';
+    }
+    if (used > 0u && body[used - 1u] == '\n') used--;
+    fx_send_list_body(body, used);
+}
+
+/* Streams one file out as PUSH_START / PUSH_DATA / PUSH_END. The plugin
+ * reassembles from the offsets, so a dropped frame is detectable instead of
+ * silently shifting every later byte. */
+static void fx_push(const char *path)
+{
+    const struct canopus_context_v1 *ctx = s_state.ctx;
+    static uint8_t chunk[FILEX_CHUNK];
+    static char label[FILEX_NAME_MAX + 1u];
+    uint8_t header[2u + FILEX_NAME_MAX + 4u];
+    struct canopus_fs_stat st;
+    int32_t fd;
+    uint32_t off = 0u, n, name_len, start;
+
+    if (s_state.pushing) {
+        fx_reply(FILEX_ERR_BUSY, 0u, 0u);
+        return;
+    }
+    if (ctx == 0 || ctx->fs == 0 || ctx->fs->open == 0 || ctx->fs->read == 0 ||
+        ctx->fs->stat == 0 || ctx->connect == 0 || ctx->connect->send == 0) {
+        fx_reply(FILEX_ERR_IO, 0u, 0u);
+        return;
+    }
+    if (ctx->fs->stat(ctx, path, &st) != 0 || st.is_dir || st.size == 0u) {
+        fx_reply(FILEX_ERR_IO, 0u, 0u);
+        return;
+    }
+    fd = ctx->fs->open(ctx, path, CANOPUS_FS_READ);
+    if (fd < 0) {
+        fx_reply(FILEX_ERR_IO, 0u, 0u);
+        return;
+    }
+    /* The plugin names the saved file, so send the last path component. */
+    start = fx_len(path, FILEX_PATH_MAX);
+    while (start > 0u && path[start - 1u] != '/') start--;
+    name_len = fx_len(path + start, FILEX_PATH_MAX) - start;
+    if (name_len > FILEX_NAME_MAX) name_len = FILEX_NAME_MAX;
+    fx_copy(label, sizeof(label), path + start, name_len);
+
+    s_state.pushing = 1u;
+    header[0] = FILEX_EV_PUSH_START;
+    header[1] = (uint8_t)name_len;
+    for (n = 0u; n < name_len; n++) header[2u + n] = (uint8_t)label[n];
+    fx_put_u32(header + 2u + name_len, st.size);
+    (void)ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, header,
+                             2u + name_len + 4u);
+    while (off < st.size) {
+        uint32_t want = st.size - off;
+        uint8_t frame[5u + FILEX_CHUNK];
+        int32_t got;
+        if (want > FILEX_CHUNK) want = FILEX_CHUNK;
+        got = ctx->fs->read(ctx, fd, chunk, want);
+        if (got <= 0 || (uint32_t)got != want) break;
+        frame[0] = FILEX_EV_PUSH_DATA;
+        fx_put_u32(frame + 1u, off);
+        for (n = 0u; n < want; n++) frame[5u + n] = chunk[n];
+        if (ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, frame,
+                               5u + want) < 0)
+            break;
+        off += want;
+    }
+    (void)ctx->fs->close(ctx, fd);
+    s_state.pushing = 0u;
+    {
+        uint8_t tail[1u];
+        tail[0] = FILEX_EV_PUSH_END;
+        (void)ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, tail, 1u);
+    }
+    fx_reply(off == st.size ? FILEX_OK : FILEX_ERR_IO, off, st.size);
+}
+
+/* An upload names a directory plus a file name, so the plugin can drop a file
+ * into whatever directory the browser is showing. */
 static int fx_begin(const uint8_t *data, uint32_t len)
 {
     const struct canopus_context_v1 *ctx = s_state.ctx;
-    uint32_t name_len, size;
+    uint32_t dir_len, name_len, size;
     if (ctx == 0 || ctx->fs == 0 || ctx->fs->open == 0) return -1;
-    if (len < 6u) {
+    if (len < 7u) {
         fx_reply(FILEX_ERR_ARG, 0u, 0u);
         return 0;
     }
-    name_len = data[0];
-    if (name_len == 0u || len != 1u + name_len + 4u ||
-        !fx_name_ok(data + 1u, name_len)) {
+    dir_len = data[0];
+    if (dir_len == 0u || len < 2u + dir_len) {
         fx_reply(FILEX_ERR_NAME, 0u, 0u);
         return 0;
     }
-    size = fx_u32(data + 1u + name_len);
+    name_len = data[1u + dir_len];
+    if (name_len == 0u || len != 2u + dir_len + name_len + 4u) {
+        fx_reply(FILEX_ERR_NAME, 0u, 0u);
+        return 0;
+    }
+    for (uint32_t i = 0u; i < name_len; i++) {
+        uint8_t c = data[2u + dir_len + i];
+        if (c == '/' || c < 0x20u) {
+            fx_reply(FILEX_ERR_NAME, 0u, 0u);
+            return 0;
+        }
+    }
+    size = fx_u32(data + 2u + dir_len + name_len);
     if (size == 0u) {
         fx_reply(FILEX_ERR_SIZE, 0u, 0u);
         return 0;
     }
     if (s_state.fd >= 0) fx_discard_transfer();
-    fx_copy(s_state.name, sizeof(s_state.name), (const char *)(data + 1u), name_len);
-    if (fx_join(s_state.path, sizeof(s_state.path), s_state.name, name_len) != 0) {
-        s_state.path[0] = '\0';
-        fx_reply(FILEX_ERR_NAME, 0u, 0u);
-        return 0;
+    {
+        char dir[FILEX_PATH_MAX];
+        uint32_t n = dir_len < sizeof(dir) - 1u ? dir_len : sizeof(dir) - 1u;
+        fx_copy(dir, sizeof(dir), (const char *)(data + 1u), n);
+        if (fx_join(s_state.path, sizeof(s_state.path), dir,
+                    (const char *)(data + 2u + dir_len), name_len) != 0) {
+            s_state.path[0] = '\0';
+            fx_reply(FILEX_ERR_NAME, 0u, 0u);
+            return 0;
+        }
     }
-    if (ctx->fs->mkdir != 0) (void)ctx->fs->mkdir(ctx, FILEX_DIR);
     s_state.fd = ctx->fs->open(ctx, s_state.path, CANOPUS_FS_WRITE);
     if (s_state.fd < 0) {
         s_state.path[0] = '\0';
@@ -344,147 +488,42 @@ static int fx_end(void)
         return 0;
     }
     s_state.path[0] = '\0';
-    s_state.name[0] = '\0';
     s_state.size = 0u;
     s_state.written = 0u;
-    fx_scan();
+    (void)fx_scan(s_state.cwd);
     fx_reply(FILEX_OK, written, size);
     return 0;
 }
 
-/* One "name size\n" line per file. The plugin parses this, so the format is
- * part of the contract: ASCII, one file per line, no trailing separator. An
- * unreadable directory answers a distinct word so the plugin can tell "empty"
- * from "cannot read". */
-static void fx_list(void)
+/* Reads a length-prefixed path argument and copies it into out. */
+static int fx_arg_path(const uint8_t *data, uint32_t len, char *out, uint32_t cap,
+                       uint32_t *rest)
 {
-    const struct canopus_context_v1 *ctx = s_state.ctx;
-    char out[CANOPUS_CONNECT_DATA_MAX + 1u];
-    uint32_t used = 0u, i;
-    fx_scan();
-    if (ctx == 0 || ctx->fs == 0 || ctx->fs->opendir == 0) {
-        fx_reply_text("err opendir");
-        return;
-    }
-    for (i = 0u; i < s_state.file_count; i++) {
-        const struct filex_entry *e = &s_state.files[i];
-        uint32_t name_len = fx_len(e->name, sizeof(e->name));
-        uint32_t digits = 1u, v = e->size, d;
-        char num[11];
-        while (v >= 10u) { v /= 10u; digits++; }
-        if (used + name_len + digits + 2u > CANOPUS_CONNECT_DATA_MAX) break;
-        for (d = 0u; d < name_len; d++) out[used++] = e->name[d];
-        out[used++] = ' ';
-        d = digits;
-        v = e->size;
-        while (d > 0u) { num[d - 1u] = (char)('0' + (v % 10u)); v /= 10u; d--; }
-        for (d = 0u; d < digits; d++) out[used++] = num[d];
-        out[used++] = '\n';
-    }
-    if (used > 0u && out[used - 1u] == '\n') used--;
-    out[used] = '\0';
-    fx_reply_text(out);
-}
-
-static void fx_delete_name(const uint8_t *data, uint32_t len)
-{
-    const struct canopus_context_v1 *ctx = s_state.ctx;
-    char path[FILEX_PATH_MAX];
-    uint32_t name_len;
-    if (len < 1u) {
-        fx_reply(FILEX_ERR_ARG, 0u, 0u);
-        return;
-    }
-    name_len = data[0];
-    if (name_len == 0u || len != 1u + name_len || !fx_name_ok(data + 1u, name_len)) {
-        fx_reply(FILEX_ERR_NAME, 0u, 0u);
-        return;
-    }
-    if (ctx == 0 || ctx->fs == 0 || ctx->fs->remove == 0 ||
-        fx_join(path, sizeof(path), (const char *)(data + 1u), name_len) != 0) {
-        fx_reply(FILEX_ERR_IO, 0u, 0u);
-        return;
-    }
-    fx_reply(ctx->fs->remove(ctx, path) == 0 ? FILEX_OK : FILEX_ERR_IO, 0u, 0u);
-    fx_scan();
-}
-
-/* Streams one stored file out as START / DATA / END. The plugin reassembles
- * from the offsets, so a dropped frame is detectable instead of silently
- * shifting every later byte. */
-static void fx_push(const char *name, uint32_t name_len)
-{
-    const struct canopus_context_v1 *ctx = s_state.ctx;
-    static uint8_t chunk[FILEX_CHUNK];
-    uint8_t header[1u + 1u + FILEX_NAME_MAX + 4u];
-    char path[FILEX_PATH_MAX];
-    struct canopus_fs_stat st;
-    int32_t fd;
-    uint32_t off = 0u, n;
-
-    if (s_state.pushing) {
-        fx_reply(FILEX_ERR_BUSY, 0u, 0u);
-        return;
-    }
-    if (ctx == 0 || ctx->fs == 0 || ctx->fs->open == 0 || ctx->fs->read == 0 ||
-        ctx->fs->stat == 0 || ctx->connect == 0 || ctx->connect->send == 0 ||
-        fx_join(path, sizeof(path), name, name_len) != 0) {
-        fx_reply(FILEX_ERR_IO, 0u, 0u);
-        return;
-    }
-    if (ctx->fs->stat(ctx, path, &st) != 0 || st.is_dir || st.size == 0u) {
-        fx_reply(FILEX_ERR_IO, 0u, 0u);
-        return;
-    }
-    fd = ctx->fs->open(ctx, path, CANOPUS_FS_READ);
-    if (fd < 0) {
-        fx_reply(FILEX_ERR_IO, 0u, 0u);
-        return;
-    }
-    s_state.pushing = 1u;
-    header[0] = FILEX_EV_START;
-    header[1] = (uint8_t)name_len;
-    for (n = 0u; n < name_len; n++) header[2u + n] = (uint8_t)name[n];
-    fx_put_u32(header + 2u + name_len, st.size);
-    (void)ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, header,
-                             2u + name_len + 4u);
-    while (off < st.size) {
-        uint32_t want = st.size - off;
-        uint8_t frame[5u + FILEX_CHUNK];
-        int32_t got;
-        if (want > FILEX_CHUNK) want = FILEX_CHUNK;
-        got = ctx->fs->read(ctx, fd, chunk, want);
-        if (got <= 0 || (uint32_t)got != want) break;
-        frame[0] = FILEX_EV_DATA;
-        fx_put_u32(frame + 1u, off);
-        for (n = 0u; n < want; n++) frame[5u + n] = chunk[n];
-        if (ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, frame,
-                               5u + want) < 0)
-            break;
-        off += want;
-    }
-    (void)ctx->fs->close(ctx, fd);
-    s_state.pushing = 0u;
-    {
-        uint8_t tail[1u];
-        tail[0] = FILEX_EV_END;
-        (void)ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, tail, 1u);
-    }
-    fx_reply(off == st.size ? FILEX_OK : FILEX_ERR_IO, off, st.size);
+    uint32_t n;
+    if (len < 1u) return -1;
+    n = data[0];
+    if (n == 0u || len != 1u + n || n >= cap) return -1;
+    fx_copy(out, cap, (const char *)(data + 1u), n);
+    if (rest != 0) *rest = 1u + n;
+    return 0;
 }
 
 static void fx_on_message(const struct canopus_context_v1 *ctx, uint32_t kind,
                           const void *data, uint32_t len, void *user_data)
 {
     const uint8_t *frame = (const uint8_t *)data;
+    char path[FILEX_PATH_MAX];
     (void)user_data;
     if (ctx == 0 || data == 0 || len == 0u) return;
     /* The listener belongs to this activation only; a message that arrives
      * after deactivate is dropped rather than writing through a stale fd. */
     if (!s_state.listening || s_state.ctx != ctx) return;
     if (kind != CANOPUS_CONNECT_BINARY) {
-        /* A text frame is a probe, not part of the transfer protocol. */
-        if (kind == CANOPUS_CONNECT_TEXT) fx_reply_text("filex " FILEX_VERSION);
+        if (kind == CANOPUS_CONNECT_TEXT) {
+            uint8_t head[1u];
+            head[0] = FILEX_EV_LIST_END;
+            (void)ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, head, 1u);
+        }
         return;
     }
     switch (frame[0]) {
@@ -502,28 +541,31 @@ static void fx_on_message(const struct canopus_context_v1 *ctx, uint32_t kind,
         fx_reply(FILEX_OK, 0u, 0u);
         break;
     case FILEX_OP_LIST:
-        fx_list();
-        break;
-    case FILEX_OP_DELETE:
-        fx_delete_name(frame + 1u, len - 1u);
-        break;
-    case FILEX_OP_GET:
-        if (len < 2u) {
+        if (fx_arg_path(frame + 1u, len - 1u, path, sizeof(path), 0) != 0) {
             fx_reply(FILEX_ERR_ARG, 0u, 0u);
             break;
         }
-        {
-            uint32_t name_len = frame[1];
-            if (name_len == 0u || len != 2u + name_len ||
-                !fx_name_ok(frame + 2u, name_len)) {
-                fx_reply(FILEX_ERR_NAME, 0u, 0u);
-                break;
-            }
-            fx_push((const char *)(frame + 2u), name_len);
+        fx_copy(s_state.cwd, sizeof(s_state.cwd), path, fx_len(path, sizeof(path)));
+        fx_send_listing(s_state.cwd);
+        break;
+    case FILEX_OP_DELETE:
+        if (fx_arg_path(frame + 1u, len - 1u, path, sizeof(path), 0) != 0 ||
+            ctx->fs == 0 || ctx->fs->remove == 0) {
+            fx_reply(FILEX_ERR_ARG, 0u, 0u);
+            break;
         }
+        fx_reply(ctx->fs->remove(ctx, path) == 0 ? FILEX_OK : FILEX_ERR_IO, 0u, 0u);
+        (void)fx_scan(s_state.cwd);
+        break;
+    case FILEX_OP_GET:
+        if (fx_arg_path(frame + 1u, len - 1u, path, sizeof(path), 0) != 0) {
+            fx_reply(FILEX_ERR_NAME, 0u, 0u);
+            break;
+        }
+        fx_push(path);
         break;
     case FILEX_OP_PING:
-        fx_reply_text("filex " FILEX_VERSION);
+        fx_reply(FILEX_OK, s_state.entry_count, 0u);
         break;
     default:
         fx_reply(FILEX_ERR_ARG, 0u, 0u);
@@ -587,22 +629,23 @@ static int fx_render_list(const struct canopus_context_v1 *ctx,
     char value[24];
     uint32_t i;
     int rc;
-    fx_section(t, 2u, "文件");
+    fx_section(t, 2u, s_state.cwd);
     rc = ctx->ui->end(t);
     if (rc != 0) return rc;
-    fx_u32_text(value, sizeof(value), s_state.file_count);
-    fx_status(t, 10u, "已存文件", value);
-    fx_u32_text(value, sizeof(value), s_state.total_bytes);
-    fx_status(t, 11u, "占用字节", value);
-    if (s_state.file_count == 0u) {
-        fx_text(t, 12u, "还没有文件");
-        fx_text(t, 13u, "用 AstroBox 插件上传");
-        return 0;
+    if (s_state.entry_count == 0u) {
+        fx_text(t, 10u, "空目录");
     }
-    for (i = 0u; i < s_state.file_count; i++) {
-        fx_u32_text(value, sizeof(value), s_state.files[i].size);
-        fx_action(t, 20u + i, s_state.files[i].name, value, EV_OPEN + i);
+    /* A row per entry: a directory reads "目录", a file its byte count. */
+    for (i = 0u; i < s_state.entry_count; i++) {
+        if (s_state.entries[i].is_dir) {
+            fx_action(t, 20u + i, s_state.entries[i].name, "目录", EV_ENTRY + i);
+        } else {
+            fx_u32_text(value, sizeof(value), s_state.entries[i].size);
+            fx_action(t, 20u + i, s_state.entries[i].name, value, EV_ENTRY + i);
+        }
     }
+    if (fx_len(s_state.cwd, sizeof(s_state.cwd)) > 1u)
+        fx_button(t, 40u, "上一级", EV_UP);
     return 0;
 }
 
@@ -612,11 +655,11 @@ static int fx_render_detail(const struct canopus_context_v1 *ctx,
     const struct filex_entry *e;
     char value[24];
     int rc;
-    if (s_state.selected >= s_state.file_count) {
+    if (s_state.selected >= s_state.entry_count) {
         s_state.detail = 0u;
         return fx_render_list(ctx, t);
     }
-    e = &s_state.files[s_state.selected];
+    e = &s_state.entries[s_state.selected];
     fx_section(t, 2u, e->name);
     rc = ctx->ui->end(t);
     if (rc != 0) return rc;
@@ -624,7 +667,7 @@ static int fx_render_detail(const struct canopus_context_v1 *ctx,
     fx_status(t, 10u, "大小", value);
     fx_button(t, 30u, "发送到手机", EV_PUSH);
     fx_button(t, 31u, "删除", EV_DELETE);
-    fx_button(t, 32u, "返回", EV_BACK);
+    fx_button(t, 32u, "返回", EV_UP);
     return 0;
 }
 
@@ -658,7 +701,8 @@ static int32_t fx_on_open(const struct canopus_context_v1 *ctx,
 {
     int32_t rc;
     (void)user_data;
-    fx_scan();
+    if (s_state.cwd[0] == '\0') fx_copy(s_state.cwd, sizeof(s_state.cwd), "/", 1u);
+    (void)fx_scan(s_state.cwd);
     s_state.detail = 0u;
     s_state.opened = 1u;
     rc = fx_render(ctx, ui);
@@ -683,34 +727,57 @@ static int32_t fx_on_event(const struct canopus_context_v1 *ctx,
     (void)user_data;
     if (ctx == 0 || event == 0) return -1;
     id = event->event_id;
-    if (id >= EV_OPEN && id < EV_OPEN + FILEX_ENTRIES) {
-        s_state.selected = id - EV_OPEN;
-        s_state.detail = 1u;
-        fx_notice("");
-    } else if (id == EV_BACK) {
-        s_state.detail = 0u;
+    if (id >= EV_ENTRY && id < EV_ENTRY + FILEX_ENTRIES) {
+        uint32_t index = id - EV_ENTRY;
+        if (index < s_state.entry_count && s_state.entries[index].is_dir) {
+            char next[FILEX_PATH_MAX];
+            if (fx_join(next, sizeof(next), s_state.cwd,
+                        s_state.entries[index].name,
+                        fx_len(s_state.entries[index].name,
+                               sizeof(s_state.entries[index].name))) == 0) {
+                fx_copy(s_state.cwd, sizeof(s_state.cwd), next, fx_len(next, sizeof(next)));
+                (void)fx_scan(s_state.cwd);
+                s_state.detail = 0u;
+                fx_notice("");
+            }
+        } else {
+            s_state.selected = index;
+            s_state.detail = 1u;
+            fx_notice("");
+        }
+    } else if (id == EV_UP) {
+        if (s_state.detail) {
+            s_state.detail = 0u;
+        } else {
+            char parent[FILEX_PATH_MAX];
+            fx_parent(parent, sizeof(parent), s_state.cwd);
+            fx_copy(s_state.cwd, sizeof(s_state.cwd), parent, fx_len(parent, sizeof(parent)));
+            (void)fx_scan(s_state.cwd);
+        }
         fx_notice("");
     } else if (id == EV_DELETE) {
-        const struct canopus_context_v1 *c = s_state.ctx;
         char path[FILEX_PATH_MAX];
-        if (s_state.selected < s_state.file_count && c != 0 && c->fs != 0 &&
-            c->fs->remove != 0 &&
-            fx_join(path, sizeof(path), s_state.files[s_state.selected].name,
-                    fx_len(s_state.files[s_state.selected].name,
-                           sizeof(s_state.files[s_state.selected].name))) == 0) {
-            (void)c->fs->remove(c, path);
+        if (s_state.selected < s_state.entry_count && ctx->fs != 0 &&
+            ctx->fs->remove != 0 &&
+            fx_join(path, sizeof(path), s_state.cwd,
+                    s_state.entries[s_state.selected].name,
+                    fx_len(s_state.entries[s_state.selected].name,
+                           sizeof(s_state.entries[s_state.selected].name))) == 0) {
+            (void)ctx->fs->remove(ctx, path);
             fx_notice("已删除");
         }
         s_state.detail = 0u;
-        fx_scan();
+        (void)fx_scan(s_state.cwd);
     } else if (id == EV_PUSH) {
-        if (s_state.selected < s_state.file_count) {
-            uint32_t n = fx_len(s_state.files[s_state.selected].name,
-                                sizeof(s_state.files[s_state.selected].name));
-            if (s_state.ctx != 0 && s_state.ctx->connect != 0 &&
-                s_state.ctx->connect->remote_listening != 0 &&
-                s_state.ctx->connect->remote_listening(s_state.ctx) == 1) {
-                fx_push(s_state.files[s_state.selected].name, n);
+        char path[FILEX_PATH_MAX];
+        if (s_state.selected < s_state.entry_count &&
+            fx_join(path, sizeof(path), s_state.cwd,
+                    s_state.entries[s_state.selected].name,
+                    fx_len(s_state.entries[s_state.selected].name,
+                           sizeof(s_state.entries[s_state.selected].name))) == 0) {
+            if (ctx->connect != 0 && ctx->connect->remote_listening != 0 &&
+                ctx->connect->remote_listening(ctx) == 1) {
+                fx_push(path);
                 fx_notice("已发送到手机");
             } else {
                 fx_notice("插件未在监听");
@@ -730,6 +797,7 @@ static int fx_prepare(const struct canopus_context_v1 *ctx)
     s_state.opened = 0u;
     s_state.detail = 0u;
     s_state.pushing = 0u;
+    s_state.cwd[0] = '\0';
     return 0;
 }
 
@@ -743,15 +811,12 @@ static int fx_activate(const struct canopus_context_v1 *ctx)
     s_state.ctx = ctx;
     s_state.fd = -1;
     s_state.path[0] = '\0';
-    s_state.name[0] = '\0';
     s_state.notice[0] = '\0';
-    s_state.file_count = 0u;
-    s_state.total_bytes = 0u;
-    if (ctx->fs->mkdir != 0) (void)ctx->fs->mkdir(ctx, FILEX_DIR);
+    s_state.entry_count = 0u;
+    fx_copy(s_state.cwd, sizeof(s_state.cwd), "/data", 5u);
     if (ctx->connect->listen(ctx, fx_on_message, &s_state) != 0)
         return CANOPUS_SVC_ERR_IO;
     s_state.listening = 1;
-    fx_scan();
     return 0;
 }
 
@@ -778,11 +843,11 @@ static int fx_query(struct canopus_status_writer_v1 *writer)
     if (writer != 0) {
         struct canopus_status_writer_v1 tmp = *writer;
         canopus_status_put_u32(&tmp, 0x46494C45u); /* "FILE" */
-        canopus_status_put_u32(&tmp, 2u);
+        canopus_status_put_u32(&tmp, 3u);
         canopus_status_put_u32(&tmp, (uint32_t)s_state.listening);
-        canopus_status_put_u32(&tmp, s_state.file_count);
-        canopus_status_put_u32(&tmp, s_state.total_bytes);
+        canopus_status_put_u32(&tmp, s_state.entry_count);
         canopus_status_put_u32(&tmp, (uint32_t)s_state.fd >= 0 ? 1u : 0u);
+        canopus_status_put_u32(&tmp, s_state.pushing);
         canopus_status_writer_publish(&tmp);
         *writer = tmp;
     }
