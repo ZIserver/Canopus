@@ -30,7 +30,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FILEX_VERSION "0.3.3"
+#define FILEX_VERSION "0.3.4"
 
 /* Frames the plugin sends. */
 #define FILEX_OP_BEGIN 1u
@@ -93,9 +93,10 @@ struct filex_state {
     struct filex_entry entries[FILEX_ENTRIES + 1u];
     uint32_t entry_count;
     uint32_t scan_skipped;
-    uint32_t scan_long;   /* name too long for a page row */
-    uint32_t scan_join;   /* cwd + name did not fit a path */
-    uint32_t scan_stat;   /* stat refused the joined path */
+    uint32_t scan_long;    /* name too long for a page row */
+    uint32_t scan_join;    /* cwd + name did not fit a path */
+    uint32_t scan_stat;    /* stat refused the joined path */
+    uint32_t scan_nosize;  /* listed, but stat could not supply a size */
     char scan_bad_name[FILEX_NAME_MAX + 1u]; /* first name stat refused */
     uint8_t opened;
     uint8_t detail;
@@ -213,6 +214,7 @@ static int fx_scan(const char *path)
     s_state.scan_long = 0u;
     s_state.scan_join = 0u;
     s_state.scan_stat = 0u;
+    s_state.scan_nosize = 0u;
     s_state.scan_bad_name[0] = '\0';
     if (ctx == 0 || ctx->fs == 0 || ctx->fs->opendir == 0 ||
         ctx->fs->readdir == 0 || ctx->fs->closedir == 0)
@@ -238,34 +240,37 @@ static int fx_scan(const char *path)
             s_state.scan_skipped++;
             continue;
         }
-        if (ctx->fs->stat(ctx, child, &st) != 0) {
-            s_state.scan_stat++;
-            s_state.scan_skipped++;
-            if (s_state.scan_bad_name[0] == '\0')
-                fx_copy(s_state.scan_bad_name, sizeof(s_state.scan_bad_name),
-                        entry.name, n);
-            continue;
+        /* The directory record already says whether this is a directory, so the
+         * listing never depends on stat. Band 9 has no recovered stat primitive
+         * and its fallback opens every entry to answer, which fails on files
+         * this build cannot open read-only -- stat is therefore best effort and
+         * only supplies the size. An entry with no size is still listed. */
+        {
+            uint8_t is_dir = entry.is_dir;
+            uint32_t size = 0u;
+            if (ctx->fs->stat(ctx, child, &st) == 0) size = st.size;
+            else s_state.scan_nosize++;
+            /* Keep directories at the front: a directory goes after the last
+             * directory, a file after the last file. The shift needs one free
+             * slot, so the array is sized FILEX_ENTRIES + 1. */
+            if (is_dir) {
+                at = 0u;
+                while (at < s_state.entry_count && s_state.entries[at].is_dir) at++;
+                for (uint32_t i = s_state.entry_count; i > at; i--)
+                    s_state.entries[i] = s_state.entries[i - 1u];
+                slot = &s_state.entries[at];
+            } else {
+                slot = &s_state.entries[s_state.entry_count];
+            }
+            if (s_state.entry_count >= FILEX_ENTRIES) {
+                s_state.scan_skipped++;
+                continue;
+            }
+            fx_copy(slot->name, sizeof(slot->name), entry.name, n);
+            slot->size = size;
+            slot->is_dir = is_dir;
+            s_state.entry_count++;
         }
-        /* Keep directories at the front: a directory goes after the last
-         * directory, a file after the last file. The shift needs one free
-         * slot, so the array is sized FILEX_ENTRIES + 1. */
-        if (entry.is_dir) {
-            at = 0u;
-            while (at < s_state.entry_count && s_state.entries[at].is_dir) at++;
-            for (uint32_t i = s_state.entry_count; i > at; i--)
-                s_state.entries[i] = s_state.entries[i - 1u];
-            slot = &s_state.entries[at];
-        } else {
-            slot = &s_state.entries[s_state.entry_count];
-        }
-        if (s_state.entry_count >= FILEX_ENTRIES) {
-            s_state.scan_skipped++;
-            continue;
-        }
-        fx_copy(slot->name, sizeof(slot->name), entry.name, n);
-        slot->size = st.size;
-        slot->is_dir = entry.is_dir;
-        s_state.entry_count++;
     }
     (void)ctx->fs->closedir(ctx, dir);
     return FILEX_SCAN_OK;
@@ -366,16 +371,17 @@ static void fx_send_listing(const char *path)
         if (v == 0u) num[d++] = '0';
         while (v > 0u) { num[d++] = (char)('0' + (v % 10u)); v /= 10u; }
         while (d > 0u) body[used++] = num[--d];
-        /* " long=<n> join=<n> stat=<n> first=<name>" */
+        /* " long=<n> join=<n> stat=<n> nosize=<n> first=<name>" */
         {
-            static const char *const keys[] = {" long=", " join=", " stat=", " first="};
-            const uint32_t vals[3] = {s_state.scan_long, s_state.scan_join,
-                                      s_state.scan_stat};
-            for (k = 0u; k < 4u; k++) {
+            static const char *const keys[] = {" long=", " join=", " stat=",
+                                               " nosize=", " first="};
+            const uint32_t vals[4] = {s_state.scan_long, s_state.scan_join,
+                                      s_state.scan_stat, s_state.scan_nosize};
+            for (k = 0u; k < 5u; k++) {
                 const char *key = keys[k];
                 while (*key != '\0' && used + 1u < sizeof(body))
                     body[used++] = *key++;
-                if (k == 3u) {
+                if (k == 4u) {
                     for (uint32_t j = 0u; s_state.scan_bad_name[j] != '\0' &&
                          used + 1u < sizeof(body); j++)
                         body[used++] = s_state.scan_bad_name[j];
