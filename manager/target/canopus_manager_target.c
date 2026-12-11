@@ -672,6 +672,25 @@ static int32_t target_route(void *cookie,
         if (manager_model.selected >= manager_model.module_count) {
             return CANOPUS_UI_ERR_STATE;
         }
+        /* Registered module pages own navigation and lifecycle regardless of
+         * whether the user entered from Manager or the system launcher. */
+        for (uint32_t i = 0u; i < CANOPUS_LAUNCHER_ENTRIES; ++i) {
+            struct canopus_target_launcher_entry *entry = launcher_entries[i];
+            if (entry == NULL || entry->slot != manager_model.modules[manager_model.selected].slot ||
+                entry->page_count == 0u) continue;
+            if (entry->state != CANOPUS_TARGET_LAUNCHER_INSTALLED &&
+                entry->state != CANOPUS_TARGET_LAUNCHER_ADDED) return CANOPUS_UI_ERR_STATE;
+            source = context_for_native(native);
+            if (source == NULL || !source->view.active || !source->view.interactive)
+                return CANOPUS_UI_ERR_STATE;
+            canopus_ui_host_set_interactive(&source->view, 0);
+            if (page_goto(((uint32_t)entry->app.app_id << 16) | entry->pages[0].page_id,
+                          0u, 0u, 0u) < 0) {
+                canopus_ui_host_set_interactive(&source->view, 1);
+                return CANOPUS_UI_ERR_STATE;
+            }
+            return CANOPUS_UI_OK;
+        }
         manager_pending_ui_slot = manager_model.modules[manager_model.selected].slot + 1u;
         break;
     case CANOPUS_MANAGER_ROUTE_DEVICE_INFO:
@@ -775,6 +794,7 @@ static const struct canopus_ui_host_hooks manager_view_hooks = {
     manager_view_after_event,
     manager_view_rendered,
     target_ui_time_ms,
+    NULL,
 };
 
 static int manager_page_on_create(struct canopus_target_page *page,
@@ -944,12 +964,24 @@ static int32_t module_page_event(void *cookie,
                                  const struct canopus_ui_event_v1 *event);
 static void module_page_back(struct canopus_ui_host_view *view);
 
+static const char *module_view_resolve_image(struct canopus_ui_host_view *view,
+                                             const char *source, char *buffer,
+                                             uint32_t capacity)
+{
+    const struct canopus_target_module_page *page =
+        (const struct canopus_target_module_page *)view;
+    if (page == NULL) return source;
+    return canopus_supervisor_resolve_bundled_path(
+        canopus_supervisor_get(), page->slot, source, buffer, capacity);
+}
+
 static const struct canopus_ui_host_hooks module_view_hooks = {
     module_page_back,
     NULL,
     NULL,
     NULL,
     target_ui_time_ms,
+    module_view_resolve_image,
 };
 
 /* Page descriptor -> the module page that owns it. A multi-page entry owns one
@@ -1156,7 +1188,8 @@ static void module_page_back(struct canopus_ui_host_view *view)
 static uint16_t module_page_back_completed_phase(void)
 {
     if (strings_differ(CANOPUS_TARGET_ID, "xiaomi-band-11-4.100.155") == 0 ||
-        strings_differ(CANOPUS_TARGET_ID, "xiaomi-band-11-4.100.179") == 0) {
+        strings_differ(CANOPUS_TARGET_ID, "xiaomi-band-11-4.100.179") == 0 ||
+        strings_differ(CANOPUS_TARGET_ID, "xiaomi-band-11-4.100.188") == 0) {
         return UINT16_C(0x48);
     }
     if (strings_differ(CANOPUS_TARGET_ID, "xiaomi-band-10-pro-3.101.043") == 0) {
