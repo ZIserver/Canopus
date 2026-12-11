@@ -30,7 +30,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FILEX_VERSION "0.3.0"
+#define FILEX_VERSION "0.3.1"
 
 /* Frames the plugin sends. */
 #define FILEX_OP_BEGIN 1u
