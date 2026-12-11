@@ -1055,9 +1055,11 @@ static void (*const target_row_events[CANOPUS_TARGET_UI_MAX_ROWS])(void *) = {
 
 /* Module pages need per-size text. lvx_font_create(family, size, weight)
  * returns an LVGL font handle for any pixel size (it falls back to the default
- * face for unknown families), so sizes are created once and cached. */
+ * face for unknown families), so sizes are created once and cached. The upper
+ * bound has to cover authored module titles: Corona's narrow layout asks for
+ * 30 and 32 px, which the original 24 ceiling silently dropped. */
 #define CANOPUS_FONT_CACHE_MIN 6
-#define CANOPUS_FONT_CACHE_MAX 24
+#define CANOPUS_FONT_CACHE_MAX 40
 static void *target_font_cache[CANOPUS_FONT_CACHE_MAX + 1];
 
 static void *target_module_font(int16_t size)
@@ -1078,8 +1080,13 @@ static uint8_t target_row_kind(uint16_t node_type)
     if (node_type == CANOPUS_UI_NODE_SWITCH_ROW) {
         return CANOPUS_TARGET_ROW_SWITCH;
     }
+    /* CHECKBOX and RADIO_ROW are selectable rows: they need the same tappable
+     * card geometry as an action row, and the checked state rides in
+     * CANOPUS_UI_NODE_FLAG_CHECKED, which target_apply_row_style reads. */
     if (node_type == CANOPUS_UI_NODE_BUTTON ||
-        node_type == CANOPUS_UI_NODE_ACTION_ROW) {
+        node_type == CANOPUS_UI_NODE_ACTION_ROW ||
+        node_type == CANOPUS_UI_NODE_CHECKBOX ||
+        node_type == CANOPUS_UI_NODE_RADIO_ROW) {
         return CANOPUS_TARGET_ROW_ACTION;
     }
     return CANOPUS_TARGET_ROW_STATUS;
@@ -1833,10 +1840,25 @@ static int32_t target_ui_apply(
             visible_progress++;
             continue;
         }
+        /* LIST and SCROLL are grouping containers: this firmware has no
+         * recovered scrollable list widget, so their children are laid out
+         * absolutely against the content root like every other module node.
+         * DIALOG is handled earlier by target_find_dialog. */
+        if (type == CANOPUS_UI_NODE_LIST || type == CANOPUS_UI_NODE_SCROLL ||
+            type == CANOPUS_UI_NODE_DIALOG) {
+            continue;
+        }
+        /* DIVIDER and SPACER carry no object of their own; they only affect
+         * geometry the module already encodes in the margins. */
+        if (type == CANOPUS_UI_NODE_DIVIDER || type == CANOPUS_UI_NODE_SPACER) {
+            continue;
+        }
         if (type != CANOPUS_UI_NODE_STATUS_ROW &&
             type != CANOPUS_UI_NODE_BUTTON &&
             type != CANOPUS_UI_NODE_ACTION_ROW &&
-            type != CANOPUS_UI_NODE_SWITCH_ROW) {
+            type != CANOPUS_UI_NODE_SWITCH_ROW &&
+            type != CANOPUS_UI_NODE_CHECKBOX &&
+            type != CANOPUS_UI_NODE_RADIO_ROW) {
             return -1;
         }
         visible_rows++;
@@ -2018,6 +2040,16 @@ static int32_t target_ui_apply(
         if (node->type == CANOPUS_UI_NODE_SECTION && node->primary_len == 0u) {
             continue;
         }
+        /* Grouping and decoration nodes own no object here: LIST/SCROLL have no
+         * recovered scrollable widget, and DIVIDER/SPACER only affect geometry
+         * the module already encodes in the margins. DIALOG was handled above. */
+        if (node->type == CANOPUS_UI_NODE_LIST ||
+            node->type == CANOPUS_UI_NODE_SCROLL ||
+            node->type == CANOPUS_UI_NODE_DIALOG ||
+            node->type == CANOPUS_UI_NODE_DIVIDER ||
+            node->type == CANOPUS_UI_NODE_SPACER) {
+            continue;
+        }
         if (node->type == CANOPUS_UI_NODE_TEXT ||
             node->type == CANOPUS_UI_NODE_SECTION) {
             /* A section is the grey caption of a group, a text node the white
@@ -2040,9 +2072,15 @@ static int32_t target_ui_apply(
             }
             /* Module pages draw UI text, not prose: the body role is ~20 px and
              * overflows a 14 px design, so every module label uses the small
-             * role. Manager pages keep the role the row kind implies. */
+             * role. Manager pages keep the role the row kind implies.
+             *
+             * An explicit visual->font_px wins over layout.gap. The runtime only
+             * lets a caller set it when CAP_FONT is declared, and module pages
+             * author a size per label (titles 30/32, subtitles 17..26). */
+            uint16_t font_px = snapshot->visuals[i].font_px;
             if (backend->page_index == CANOPUS_TARGET_PAGE_MODULE_UI) {
-                void *font = target_module_font(snapshot->layouts[i].gap);
+                void *font = target_module_font(font_px != 0u
+                    ? (int16_t)font_px : snapshot->layouts[i].gap);
                 if (font != NULL) {
 #ifdef CANOPUS_MGR_TEXT_FONT_PROP
                     target_style(object, CANOPUS_MGR_TEXT_FONT_PROP,
@@ -2066,21 +2104,26 @@ static int32_t target_ui_apply(
                 target_style(object, CANOPUS_STYLE_TEXT_COLOR,
                              target_resolve_fg(st, &snapshot->visuals[i], default_fg));
             }
+            /* An authored size also changes the wrap width and the line height;
+             * reusing the role constants would clip the glyphs or overflow the
+             * box. */
+            int32_t wrap_font = font_px != 0u
+                ? (int32_t)font_px
+                : (role == CANOPUS_LABEL_BODY ? CANOPUS_UI_FONT_BODY
+                                              : CANOPUS_UI_FONT_SMALL);
+            int32_t line_h = font_px != 0u ? (int32_t)font_px + 6 : line;
             lines = ui_wrap(primary, node->primary_len,
-                            CANOPUS_UI_UNITS(CANOPUS_UI_TEXT_WIDTH,
-                                             role == CANOPUS_LABEL_BODY
-                                                 ? CANOPUS_UI_FONT_BODY
-                                                 : CANOPUS_UI_FONT_SMALL),
+                            CANOPUS_UI_UNITS(CANOPUS_UI_TEXT_WIDTH, wrap_font),
                             role == CANOPUS_LABEL_BODY ? 4u : CANOPUS_UI_STRING_CAPACITY);
             set_label_text(object, ui_text);
-            set_size(object, CANOPUS_UI_TEXT_WIDTH, (int32_t)(lines * line));
+            set_size(object, CANOPUS_UI_TEXT_WIDTH, (int32_t)(lines * line_h));
             target_set_hidden(object, 0u);
             if (backend->page_index == CANOPUS_TARGET_PAGE_MODULE_UI) {
                 /* Module pages position every node from the authored layout:
                  * width/height come from the node and x/y ride in the margins. */
                 const struct canopus_ui_layout_v1 *tl = &snapshot->layouts[i];
                 if (tl->width > 0) {
-                    set_size(object, tl->width, (int32_t)(lines * line));
+                    set_size(object, tl->width, (int32_t)(lines * line_h));
                 }
                 align_to(object, backend->content_root,
                          CANOPUS_TARGET_ALIGN_TOP_LEFT, tl->margin_left,
@@ -2488,7 +2531,16 @@ static const struct canopus_ui_backend_v1 target_ui_backend_api = {
  * capability mask is read once per tree, so granting them globally would also
  * change the Manager's own pages: with CAP_LAYOUT on, their rows take a
  * different geometry than the one the input layer hit-tests, which made every
- * enable/disable/remove tap miss. Only module_page_create binds this one. */
+ * enable/disable/remove tap miss. Only module_page_create binds this one.
+ *
+ * CAP_FONT is real here: target_module_font() builds a font at the requested
+ * pixel size and target_ui_apply prefers visual->font_px over the layout gap.
+ * CAP_IMAGE_FIT_CONTAIN is bounded by the firmware: no target in this tree has
+ * a recovered zoom or scale setter for the v8 image widget, so a source is
+ * never resampled. The backend honours the authored box, which is exact when
+ * the asset already matches it and clips (rather than shrinks) when it does
+ * not. Declaring the cap lets a module author a box instead of a bitmap size;
+ * it does not promise resampling. */
 static const struct canopus_ui_backend_v1 module_ui_backend_api = {
     sizeof(struct canopus_ui_backend_v1),
     CANOPUS_UI_ABI_MAJOR,
@@ -2496,7 +2548,8 @@ static const struct canopus_ui_backend_v1 module_ui_backend_api = {
     CANOPUS_UI_CAP_NAVIGATION_HEADER | CANOPUS_UI_CAP_LAYOUT |
         CANOPUS_UI_CAP_VALUES | CANOPUS_UI_CAP_IMAGE | CANOPUS_UI_CAP_PROGRESS |
         CANOPUS_UI_CAP_STYLE | CANOPUS_UI_CAP_EXTENDED_COMPONENTS |
-        CANOPUS_UI_CAP_VISUAL,
+        CANOPUS_UI_CAP_VISUAL | CANOPUS_UI_CAP_FONT |
+        CANOPUS_UI_CAP_IMAGE_FIT_CONTAIN,
     target_ui_apply,
     0,
 };
