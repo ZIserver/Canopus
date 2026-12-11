@@ -23,7 +23,14 @@
 
 /* Capability defaults: layout macros (CANOPUS_MGR_APPINFO_1028 / 190) only select
  * firmware struct offsets; UI, style, color, and launcher-publish features are
- * controlled by orthogonal capability macros below. */
+ * controlled by orthogonal capability macros below.
+ *
+ * n66 (Band 9 3.1.35) needs HAS_MODULE_UI too. It is the lane that publishes
+ * module pages at all -- canopus_manager_target_app_publish has an n66 branch --
+ * but it selects neither APPINFO_1028 nor APPINFO_190, so without this every
+ * module-page branch compiled out. A module's NAVIGATION_HEADER then fell
+ * through the pre-scan to the "not a row" refusal and the whole tree was
+ * rejected with ERR_BACKEND: a module page that renders nothing. */
 #if defined(CANOPUS_MGR_APPINFO_1028)
 #ifndef CANOPUS_MGR_COLOR_ARGB8888
 #define CANOPUS_MGR_COLOR_ARGB8888 1
@@ -40,6 +47,10 @@
 #elif defined(CANOPUS_MGR_APPINFO_190)
 #ifndef CANOPUS_MGR_COLOR_ARGB8888
 #define CANOPUS_MGR_COLOR_ARGB8888 1
+#endif
+#elif defined(CANOPUS_MGR_APPINFO_N66)
+#ifndef CANOPUS_MGR_HAS_MODULE_UI
+#define CANOPUS_MGR_HAS_MODULE_UI 1
 #endif
 #endif
 
@@ -393,6 +404,12 @@ struct canopus_target_ui_backend {
     void *custom_root;
 #ifdef CANOPUS_MGR_HAS_MODULE_UI
     char header_title[CANOPUS_UI_TEXT_MAX];
+#ifdef CANOPUS_MGR_TITLE_PLAIN
+    /* TITLE_PLAIN builds the page title as a plain container whose only child is
+     * a label, so a later title change updates that label directly: this target
+     * has no FW_LV_PAGE_TITLE_SET_TEXT. */
+    void *header_title_label;
+#endif
 #ifdef CANOPUS_MGR_TITLE_USER_DATA
     void *header_titles[2];
     struct canopus_target_ui_binding header_binding;
@@ -2022,6 +2039,9 @@ static int32_t target_ui_apply(
                 if (header != NULL) {
                     void *title_label =
                         manager_label_create(header, CANOPUS_LABEL_TITLE);
+#ifdef CANOPUS_MGR_HAS_MODULE_UI
+                    backend->header_title_label = title_label;
+#endif
                     diag_mark('T', title_label != NULL ? '2' : '3');
                     target_unpadded(header);
                     target_transparent(header);
@@ -2111,8 +2131,16 @@ static int32_t target_ui_apply(
                 if (canopus_strcmp(backend->header_title, title) != 0) {
                     canopus_memcpy(backend->header_title, title, length);
                     backend->header_title[length] = '\0';
+#if defined(CANOPUS_MGR_TITLE_PLAIN)
+                    /* The plain header owns its label, so a module's title goes
+                     * through the ordinary label setter. */
+                    if (backend->header_title_label != NULL)
+                        set_label_text(backend->header_title_label,
+                                       backend->header_title);
+#elif defined(FW_LV_PAGE_TITLE_SET_TEXT)
                     ((void (*)(void *, const char *))(uintptr_t)FW_LV_PAGE_TITLE_SET_TEXT)(
                         backend->page_title, backend->header_title);
+#endif
                 }
                 target_set_flag(backend->content_root, UINT32_C(0x10), 1u);
                 target_set_hidden(backend->content_root, 0u);
