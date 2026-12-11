@@ -30,7 +30,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FILEX_VERSION "0.3.7"
+#define FILEX_VERSION "0.3.8"
 
 /* Frames the plugin sends. */
 #define FILEX_OP_BEGIN 1u
@@ -90,8 +90,15 @@ struct filex_state {
     uint32_t size;
     uint32_t written;
     char path[FILEX_PATH_MAX];
-    /* Outbound push, so a second request cannot interleave with the first. */
+    /* Outbound push, so a second request cannot interleave with the first.
+     * Sent from a timer rather than from the inbound callback: a synchronous
+     * loop outruns the transport, send() starts refusing, the loop broke out
+     * without PUSH_END and the plugin sat at the last percentage forever. */
     uint8_t pushing;
+    int32_t push_timer;
+    int32_t push_fd;
+    uint32_t push_off;
+    uint32_t push_size;
     /* Directory the page and the plugin are looking at. One spare slot so a
      * directory can be inserted without overflowing the array. */
     char cwd[FILEX_PATH_MAX];
@@ -424,23 +431,81 @@ static void fx_send_listing(const char *path)
 
 /* Streams one file out as PUSH_START / PUSH_DATA / PUSH_END. The plugin
  * reassembles from the offsets, so a dropped frame is detectable instead of
- * silently shifting every later byte. */
+ * silently shifting every later byte.
+ *
+ * The chunks leave from a timer, not from this call: sending a whole file in
+ * one burst made send() return an error partway through, which ended the loop
+ * without PUSH_END. A few chunks per tick let the link drain, and a refused
+ * send just leaves the offset for the next tick. */
+#define FILEX_PUSH_CHUNKS 2u
+#define FILEX_PUSH_TICK_MS 10u
+
+static void fx_push_finish(void)
+{
+    const struct canopus_context_v1 *ctx = s_state.ctx;
+    if (s_state.push_timer >= 0) {
+        (void)ctx->time->timer_destroy(ctx, s_state.push_timer);
+        s_state.push_timer = -1;
+    }
+    if (s_state.push_fd >= 0) {
+        (void)ctx->fs->close(ctx, s_state.push_fd);
+        s_state.push_fd = -1;
+    }
+    s_state.pushing = 0u;
+}
+
+static void fx_push_tick(const struct canopus_context_v1 *ctx, int32_t timer,
+                         void *cookie)
+{
+    static uint8_t chunk[FILEX_CHUNK];
+    static uint8_t frame[5u + FILEX_CHUNK];
+    uint32_t sent = 0u;
+    (void)cookie;
+    if (ctx == 0 || timer != s_state.push_timer || !s_state.pushing) return;
+    while (s_state.push_off < s_state.push_size && sent < FILEX_PUSH_CHUNKS) {
+        uint32_t want = s_state.push_size - s_state.push_off;
+        int32_t got;
+        if (want > FILEX_CHUNK) want = FILEX_CHUNK;
+        got = ctx->fs->read(ctx, s_state.push_fd, chunk, want);
+        if (got <= 0 || (uint32_t)got != want) {
+            fx_push_finish();
+            fx_reply(FILEX_ERR_IO, s_state.push_off, s_state.push_size);
+            return;
+        }
+        frame[0] = FILEX_EV_PUSH_DATA;
+        fx_put_u32(frame + 1u, s_state.push_off);
+        for (want = 0u; want < (uint32_t)got; want++) frame[5u + want] = chunk[want];
+        if (ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, frame,
+                               5u + (uint32_t)got) < 0)
+            return; /* the link is full: keep the offset and retry next tick */
+        s_state.push_off += (uint32_t)got;
+        sent++;
+    }
+    if (s_state.push_off >= s_state.push_size) {
+        uint8_t tail[1u];
+        tail[0] = FILEX_EV_PUSH_END;
+        (void)ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, tail, 1u);
+        fx_push_finish();
+        fx_reply(FILEX_OK, s_state.push_off, s_state.push_size);
+    }
+}
+
 static void fx_push(const char *path)
 {
     const struct canopus_context_v1 *ctx = s_state.ctx;
-    static uint8_t chunk[FILEX_CHUNK];
     static char label[FILEX_NAME_MAX + 1u];
     uint8_t header[2u + FILEX_NAME_MAX + 4u];
     struct canopus_fs_stat st;
     int32_t fd;
-    uint32_t off = 0u, n, name_len, start;
+    uint32_t n, name_len, start;
 
     if (s_state.pushing) {
         fx_reply(FILEX_ERR_BUSY, 0u, 0u);
         return;
     }
     if (ctx == 0 || ctx->fs == 0 || ctx->fs->open == 0 || ctx->fs->read == 0 ||
-        ctx->fs->stat == 0 || ctx->connect == 0 || ctx->connect->send == 0) {
+        ctx->fs->stat == 0 || ctx->connect == 0 || ctx->connect->send == 0 ||
+        ctx->time == 0 || ctx->time->timer_create == 0) {
         fx_reply(FILEX_ERR_IO, 0u, 0u);
         return;
     }
@@ -460,36 +525,29 @@ static void fx_push(const char *path)
     if (name_len > FILEX_NAME_MAX) name_len = FILEX_NAME_MAX;
     fx_copy(label, sizeof(label), path + start, name_len);
 
-    s_state.pushing = 1u;
     header[0] = FILEX_EV_PUSH_START;
     header[1] = (uint8_t)name_len;
     for (n = 0u; n < name_len; n++) header[2u + n] = (uint8_t)label[n];
     fx_put_u32(header + 2u + name_len, st.size);
-    (void)ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, header,
-                             2u + name_len + 4u);
-    while (off < st.size) {
-        uint32_t want = st.size - off;
-        uint8_t frame[5u + FILEX_CHUNK];
-        int32_t got;
-        if (want > FILEX_CHUNK) want = FILEX_CHUNK;
-        got = ctx->fs->read(ctx, fd, chunk, want);
-        if (got <= 0 || (uint32_t)got != want) break;
-        frame[0] = FILEX_EV_PUSH_DATA;
-        fx_put_u32(frame + 1u, off);
-        for (n = 0u; n < want; n++) frame[5u + n] = chunk[n];
-        if (ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, frame,
-                               5u + want) < 0)
-            break;
-        off += want;
+    if (ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, header,
+                           2u + name_len + 4u) < 0) {
+        (void)ctx->fs->close(ctx, fd);
+        fx_reply(FILEX_ERR_IO, 0u, 0u);
+        return;
     }
-    (void)ctx->fs->close(ctx, fd);
-    s_state.pushing = 0u;
-    {
-        uint8_t tail[1u];
-        tail[0] = FILEX_EV_PUSH_END;
-        (void)ctx->connect->send(ctx, CANOPUS_CONNECT_BINARY, tail, 1u);
+    s_state.pushing = 1u;
+    s_state.push_fd = fd;
+    s_state.push_off = 0u;
+    s_state.push_size = st.size;
+    s_state.push_timer = ctx->time->timer_create(ctx, FILEX_PUSH_TICK_MS, 1,
+                                                fx_push_tick, 0);
+    if (s_state.push_timer < 0 ||
+        ctx->time->timer_start(ctx, s_state.push_timer) < 0) {
+        s_state.pushing = 0u;
+        (void)ctx->fs->close(ctx, fd);
+        s_state.push_fd = -1;
+        fx_reply(FILEX_ERR_IO, 0u, 0u);
     }
-    fx_reply(off == st.size ? FILEX_OK : FILEX_ERR_IO, off, st.size);
 }
 
 /* An upload names a directory plus a file name, so the plugin can drop a file
@@ -933,6 +991,8 @@ static int fx_prepare(const struct canopus_context_v1 *ctx)
 {
     (void)ctx;
     s_state.fd = -1;
+    s_state.push_fd = -1;
+    s_state.push_timer = -1;
     s_state.listening = 0;
     s_state.opened = 0u;
     s_state.detail = 0u;
@@ -968,6 +1028,9 @@ static int fx_deactivate(const struct canopus_context_v1 *ctx)
     if (ctx != 0 && ctx->connect != 0 && ctx->connect->listen != 0)
         (void)ctx->connect->listen(ctx, 0, 0);
     fx_discard_transfer();
+    /* A push may still be mid-flight when the module stops; release its fd and
+     * tick timer before the context disappears. */
+    if (s_state.ctx != 0 && s_state.pushing) fx_push_finish();
     s_state.ctx = 0;
     return 0;
 }
