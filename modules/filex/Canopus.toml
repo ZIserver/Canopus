@@ -1,0 +1,29 @@
+schema = 1
+
+[module]
+id = "filex"
+version = "0.1.0"
+version_code = 1
+kind = "target"
+language = "c"
+lifecycle = "resident-after-activation"
+canopus_abi = "2"
+description = "receive files from AstroBox plugins over CanopusConnect and keep them in the module data dir"
+
+# fs and connect are not in the target capability vocabulary, so availability is
+# checked at runtime with canopus_services_has instead of declared here.
+
+[build]
+sources = [
+  "filex.c",
+  # The status writer the descriptor's query callback publishes through.
+  "${CANOPUS_ROOT}/runtime/control/canopus_control.c",
+]
+include_dirs = [
+  "${CANOPUS_ROOT}/sdk/c",
+  "${CANOPUS_ROOT}/runtime/control",
+]
+defines = []
+
+[targets]
+include = ["xiaomi-band-9-3.1.35"]
