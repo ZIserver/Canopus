@@ -30,7 +30,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FILEX_VERSION "0.3.6"
+#define FILEX_VERSION "0.3.7"
 
 /* Frames the plugin sends. */
 #define FILEX_OP_BEGIN 1u
@@ -208,6 +208,28 @@ static void fx_parent(char *out, uint32_t cap, const char *path)
 #define FILEX_SCAN_NO_SERVICE 1u
 #define FILEX_SCAN_NO_DIR 2u
 #define FILEX_SCAN_NO_STAT 3u
+#define FILEX_SCAN_PROTECTED 4u
+#define FILEX_SCAN_TOO_LONG 5u
+
+/* The Supervisor's fs service refuses its own state: the module registry, the
+ * control nodes and every module's private directory. A module cannot list
+ * those, and answering "cannot open" for them is misleading -- the request was
+ * refused on purpose. Checked here so the page can say so. */
+static int fx_path_protected(const char *path)
+{
+    static const char *const owned[] = {"/data/canopus", "/dev/canopus", "/canopus"};
+    uint32_t i, k;
+    for (i = 0u; i < sizeof(owned) / sizeof(owned[0]); i++) {
+        for (k = 0u; owned[i][k] != '\0'; k++) {
+            char a = path[k], b = owned[i][k];
+            if (a >= 'A' && a <= 'Z') a = (char)(a - 'A' + 'a');
+            if (b >= 'A' && b <= 'Z') b = (char)(b - 'A' + 'a');
+            if (a != b) break;
+        }
+        if (owned[i][k] == '\0' && (path[k] == '\0' || path[k] == '/')) return 1;
+    }
+    return 0;
+}
 
 static int fx_scan(const char *path)
 {
@@ -225,6 +247,9 @@ static int fx_scan(const char *path)
         ctx->fs->readdir == 0 || ctx->fs->closedir == 0)
         return FILEX_SCAN_NO_SERVICE;
     if (ctx->fs->stat == 0) return FILEX_SCAN_NO_STAT;
+    if (fx_len(path, FILEX_PATH_MAX) >= FILEX_PATH_MAX - 1u)
+        return FILEX_SCAN_TOO_LONG;
+    if (fx_path_protected(path)) return FILEX_SCAN_PROTECTED;
     dir = ctx->fs->opendir(ctx, path);
     if (dir == 0) return FILEX_SCAN_NO_DIR;
     while (ctx->fs->readdir(ctx, dir, &entry) == 0) {
@@ -340,8 +365,10 @@ static void fx_send_listing(const char *path)
     int rc = fx_scan(path);
     if (rc != FILEX_SCAN_OK) {
         /* A distinct answer per failure so an unreadable directory is never
-         * mistaken for an empty one. */
-        static const char *const why[] = {"err nosvc", "err opendir", "err stat"};
+         * mistaken for an empty one, and a path the Supervisor refuses on
+         * purpose is not reported as one that merely failed to open. */
+        static const char *const why[] = {"err nosvc", "err opendir", "err stat",
+                                          "err protected", "err toolong"};
         fx_reply_text(why[rc - 1u]);
         return;
     }
@@ -836,10 +863,21 @@ static int32_t fx_on_event(const struct canopus_context_v1 *ctx,
                         s_state.entries[index].name,
                         fx_len(s_state.entries[index].name,
                                sizeof(s_state.entries[index].name))) == 0) {
-                fx_copy(s_state.cwd, sizeof(s_state.cwd), next, fx_len(next, sizeof(next)));
-                (void)fx_scan(s_state.cwd);
-                s_state.detail = 0u;
-                fx_notice("");
+                /* Only descend when the directory really opens. Entering first
+                 * and scanning after left the old listing on screen with the
+                 * new path above it, which reads as an empty directory. */
+                int rc = fx_scan(next);
+                if (rc == FILEX_SCAN_OK) {
+                    fx_copy(s_state.cwd, sizeof(s_state.cwd), next,
+                            fx_len(next, sizeof(next)));
+                    s_state.detail = 0u;
+                    fx_notice("");
+                } else {
+                    static const char *const why[] = {
+                        "目录服务不可用", "无法打开", "stat 不可用",
+                        "受保护（Canopus 自己的状态）", "路径过长"};
+                    fx_notice(why[rc - 1u]);
+                }
             }
         } else {
             s_state.selected = index;
@@ -852,8 +890,9 @@ static int32_t fx_on_event(const struct canopus_context_v1 *ctx,
         } else {
             char parent[FILEX_PATH_MAX];
             fx_parent(parent, sizeof(parent), s_state.cwd);
-            fx_copy(s_state.cwd, sizeof(s_state.cwd), parent, fx_len(parent, sizeof(parent)));
-            (void)fx_scan(s_state.cwd);
+            if (fx_scan(parent) == FILEX_SCAN_OK)
+                fx_copy(s_state.cwd, sizeof(s_state.cwd), parent,
+                        fx_len(parent, sizeof(parent)));
         }
         fx_notice("");
     } else if (id == EV_DELETE) {
