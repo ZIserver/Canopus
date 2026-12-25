@@ -538,7 +538,7 @@ _Static_assert(sizeof(struct firmware_app_descriptor) == 44,
 #endif
 
 static const char package_name[] = "com.canopus.manager";
-static const char page_name_overview[] = "Zopus";
+static const char page_name_overview[] = "Canopus";
 static const char page_name_modules[] = "模块";
 static const char page_name_detail[] = "模块";
 static const char page_name_module_ui[] = "模块";
