@@ -957,7 +957,7 @@ local function run_all_steps()
     step_index = 0
     if ui ~= nil then
         if ui.set_log_busy ~= nil then ui.set_log_busy(true) end
-        if ui.set_install_row ~= nil then ui.set_install_row("安装中…", false) end
+        if ui.set_install_row ~= nil then ui.set_install_row(ui.tr("installing"), false) end
         if ui.set_clear_enabled ~= nil then ui.set_clear_enabled(false) end
     end
     if type(lvgl.Timer) ~= "function" then
