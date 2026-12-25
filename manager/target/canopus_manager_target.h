@@ -3,7 +3,11 @@
 
 #include <stdint.h>
 
-#define CANOPUS_MANAGER_TARGET_APP_ID UINT16_C(0x00CA)
+/* 0x4F: the band 9 launcher edit page only builds its delete button for
+ * app_id <= 0x59 (cmp #0x59; bhi skip, 0x0C2CE654) -- 0xCA got none.
+ * 0x4F is a free id below the boundary (built-in ids recovered from the
+ * 3.1.35 descriptor table do not include it). */
+#define CANOPUS_MANAGER_TARGET_APP_ID UINT16_C(0x004F)
 #define CANOPUS_MANAGER_TARGET_PAGE_ID UINT16_C(0)
 #define CANOPUS_MANAGER_TARGET_MAGIC UINT32_C(0x434E5431) /* "CNT1" */
 #define CANOPUS_MANAGER_TARGET_BUILD_ID UINT32_C(0x26081202)

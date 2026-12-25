@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.053.private_abi.feature_manager_create_thunk",
+  "target_id": "xiaomi-band-10-pro-4.103.053",
+  "name": "feature_manager_create_thunk",
+  "kind": "function",
+  "instruction_set": "thumb",
+  "prototype": "void *feature_manager_create_thunk(const void *host)",
+  "calling_convention": "arm-aapcs",
+  "contexts": {
+    "allowed": [
+      "target-private"
+    ],
+    "blocking": true
+  },
+  "ownership": {
+    "argument": "Borrowed 16-byte host; returns a FeatureManagerQjs pointer, not a raw registry. Registration uses *(manager+4). This direct flash entry is NOT hookable by current Supervisor without an actual RAM dispatch slot; FPB enum value is not implemented and the thunk contains an unrelocatable BL."
+  },
+  "proof": {
+    "static": "candidate",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "CANDIDATE",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: no candidate from the matcher."
+  },
+  "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. Borrowed 16-byte host; returns a FeatureManagerQjs pointer, not a raw registry. Registration uses *(manager+4). This direct flash entry is NOT hookable by current Supervisor without an actual RAM dispatch slot; FPB enum value is not implemented and the thunk contains an unrelocatable BL."
+}

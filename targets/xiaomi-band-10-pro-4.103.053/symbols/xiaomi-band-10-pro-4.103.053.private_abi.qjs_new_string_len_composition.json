@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.053.private_abi.qjs_new_string_len_composition",
+  "target_id": "xiaomi-band-10-pro-4.103.053",
+  "name": "qjs_new_string_len_composition",
+  "kind": "compose",
+  "instruction_set": "n/a",
+  "prototype": "JSValue qjs_new_string_len(JSContext *ctx, const uint8_t *utf8, size_t len)",
+  "contexts": {
+    "allowed": [
+      "target-private"
+    ],
+    "blocking": true
+  },
+  "ownership": {
+    "argument": "Build the string value directly instead of calling a constructor the engine does not export: p = js_malloc_rt(ctx, len + 17) at 0xC2D10F8; write refcount 1 at p+0, len at p+4 with bit 31 clear (is_wide_char = 0, i.e. an 8-bit string), 0 at p+8 (hash 0 = not computed yet, atom_type 0 = ordinary string) and 0 at p+12; copy the bytes to p+16 and write the NUL at p+16+len; return the value pair (p + 16, tag -7)."
+  },
+  "proof": {
+    "static": "candidate",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "CANDIDATE",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: no candidate from the matcher."
+  },
+  "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target."
+}

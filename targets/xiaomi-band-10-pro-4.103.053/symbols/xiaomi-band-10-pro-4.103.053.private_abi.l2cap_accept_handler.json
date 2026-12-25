@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.053.private_abi.l2cap_accept_handler",
+  "target_id": "xiaomi-band-10-pro-4.103.053",
+  "name": "l2cap_accept_handler",
+  "kind": "function",
+  "instruction_set": "thumb",
+  "prototype": "int l2cap_accept_handler(void *owner, uint32_t event, void *request)",
+  "contexts": {
+    "allowed": [
+      "target-private"
+    ],
+    "blocking": false
+  },
+  "ownership": {
+    "argument": "Finds cid=request+0,requires channel state+120==2,copies local config from request+52/60/62 and invokes response0xC8025C0 with result=request+4 and detail=request+6, then frees request. Old l2cap_disconnect_handler record pointed here but name was wrong."
+  },
+  "proof": {
+    "static": "candidate",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "CANDIDATE",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: no candidate from the matcher."
+  },
+  "calling_convention": "arm-aapcs",
+  "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target."
+}

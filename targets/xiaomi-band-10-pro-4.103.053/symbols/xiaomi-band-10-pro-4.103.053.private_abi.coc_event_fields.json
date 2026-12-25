@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.053.private_abi.coc_event_fields",
+  "target_id": "xiaomi-band-10-pro-4.103.053",
+  "name": "coc_event_fields",
+  "kind": "layout",
+  "instruction_set": "n/a",
+  "prototype": "void psm_handler(int event, void *data)",
+  "contexts": {
+    "allowed": [
+      "target-private"
+    ],
+    "blocking": true
+  },
+  "ownership": {
+    "argument": "Which fields of the work buffer each CoC event branch reads, taken from the handlers that 0xC81E2F8 posts: event1 reads the u16 at +0 and writes channel setup fields (+32, +52, +56); event2 reads the u16 at +4 and works from +8; event3 reads the u16 at +28, +72, +108 and +114; event5 is handled inline in the dispatcher and clears the u16 at +4 (data path); event6 works from +0; event7 reads the dword at +4; event8 reads the u16 at +2; event12 reads the flag byte at +17 bit0 and the byte at +16; event13 does the same and compares the 24-byte peer address at +24 against a channel; event14 reads the byte at +132, the u16 at +130 and the area at +106. The numbers stand for connection setup, data, and close paths, but the mapping number-to-name is NOT proven and must not be hardcoded as names."
+  },
+  "proof": {
+    "static": "candidate",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "CANDIDATE",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: no candidate from the matcher."
+  },
+  "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. Routing is safe by field usage; naming is a hole and stays out of the module."
+}

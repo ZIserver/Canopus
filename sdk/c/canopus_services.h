@@ -482,6 +482,9 @@ struct canopus_bluetooth_obj {
     int32_t  (*l2_register_rx)(const struct canopus_context_v1 *ctx, uint8_t channel, canopus_l2_rx_callback_t cb, void *user_data);
     int      (*is_connected)(const struct canopus_context_v1 *ctx);
     uint32_t (*adapter_state)(const struct canopus_context_v1 *ctx);
+    /* Group version 2. Where the firmware's adapter object lives, or 0. This is
+     * a read-only diagnostic: the object's method table is not called here. */
+    uint32_t (*adapter_object)(const struct canopus_context_v1 *ctx);
 };
 
 struct canopus_connect_obj {

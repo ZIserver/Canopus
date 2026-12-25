@@ -4,7 +4,7 @@
 // firmware : 3.1.35 (Oct 10 2026 16:23:30)
 // sha256   : 03e838857f68a98688173053c19990571c44a561cbb90d92a7fa798c85a32522
 // revision : 1
-// input_digest: f0dde51b768399a7
+// input_digest: a9574a4ff0e4a1d2
 //
 // All firmware calls are `unsafe`; safe wrappers exist only
 // where the ABI and ownership have been proven (architecture §12.1).
@@ -348,8 +348,8 @@ pub const CANOPUS_FW_WAKELOCK_CREATE_CALLABLE: usize = canopus_thumb_callable(0x
 /// Recovered `wakelock_release` at 0x0c460354. Thumb callable address 0x0c460355.
 pub const CANOPUS_FW_WAKELOCK_RELEASE_CALLABLE: usize = canopus_thumb_callable(0x0c460355usize);
 
-/// Recovered global `bts_adapter_ready` at 0x200ac470.
-pub const canopus_fw_bts_adapter_ready: usize = 0x200ac470usize;
+/// Recovered global `bts_adapter_ready` at 0x200ac3e8.
+pub const canopus_fw_bts_adapter_ready: usize = 0x200ac3e8usize;
 
 /// Recovered `bts_gap_find_by_owner` at 0x0c3d2698. Thumb callable address 0x0c3d2699.
 pub const CANOPUS_FW_BTS_GAP_FIND_BY_OWNER_CALLABLE: usize = canopus_thumb_callable(0x0c3d2699usize);
@@ -399,14 +399,17 @@ pub const CANOPUS_FW_BT_TIMER_ADD_CALLABLE: usize = canopus_thumb_callable(0x0c3
 /// Recovered `bt_timer_cancel` at 0x0c3a606c. Thumb callable address 0x0c3a606d.
 pub const CANOPUS_FW_BT_TIMER_CANCEL_CALLABLE: usize = canopus_thumb_callable(0x0c3a606dusize);
 
-/// Recovered global `ferry_application_vtable` at 0x2c6b769c.
-pub const canopus_fw_ferry_application_vtable: usize = 0x2c6b769cusize;
+/// Recovered global `current_task` at 0x2007da18.
+pub const canopus_fw_current_task: usize = 0x2007da18usize;
+
+/// Recovered global `ferry_application_vtable` at 0x2c6b838c.
+pub const canopus_fw_ferry_application_vtable: usize = 0x2c6b838cusize;
 
 /// Recovered global `ferry_framework_instance` at 0x200a9d80.
 pub const canopus_fw_ferry_framework_instance: usize = 0x200a9d80usize;
 
-/// Recovered global `ferry_framework_vtable` at 0x2c693a28.
-pub const canopus_fw_ferry_framework_vtable: usize = 0x2c693a28usize;
+/// Recovered global `ferry_framework_vtable` at 0x2c694718.
+pub const canopus_fw_ferry_framework_vtable: usize = 0x2c694718usize;
 
 /// Recovered `file_close` at 0x0c3911c0. Thumb callable address 0x0c3911c1.
 pub const CANOPUS_FW_FILE_CLOSE_CALLABLE: usize = canopus_thumb_callable(0x0c3911c1usize);
@@ -519,8 +522,8 @@ pub const CANOPUS_FW_LEGACY_SCAN_STOP_CALLABLE: usize = canopus_thumb_callable(0
 /// Recovered `legacy_set_export` at 0x0c1f163c. Thumb callable address 0x0c1f163d.
 pub const CANOPUS_FW_LEGACY_SET_EXPORT_CALLABLE: usize = canopus_thumb_callable(0x0c1f163dusize);
 
-/// Recovered global `legacy_typed_array_element_shifts` at 0x2c602807.
-pub const canopus_fw_legacy_typed_array_element_shifts: usize = 0x2c602807usize;
+/// Recovered global `legacy_typed_array_element_shifts` at 0x2c6050df.
+pub const canopus_fw_legacy_typed_array_element_shifts: usize = 0x2c6050dfusize;
 
 /// Recovered global `miwear_bluetooth_owner_loop` at 0x200ac580.
 pub const canopus_fw_miwear_bluetooth_owner_loop: usize = 0x200ac580usize;
@@ -549,8 +552,8 @@ pub const CANOPUS_FW_NXMUTEX_UNLOCK_CALLABLE: usize = canopus_thumb_callable(0x0
 /// Recovered `nxsched_foreach` at 0x0c13bdc8. Thumb callable address 0x0c13bdc9.
 pub const CANOPUS_FW_NXSCHED_FOREACH_CALLABLE: usize = canopus_thumb_callable(0x0c13bdc9usize);
 
-/// Recovered global `pipe_file_operations` at 0x2c724530.
-pub const canopus_fw_pipe_file_operations: usize = 0x2c724530usize;
+/// Recovered global `pipe_file_operations` at 0x2c725248.
+pub const canopus_fw_pipe_file_operations: usize = 0x2c725248usize;
 
 /// Recovered `qjs_call` at 0x0c1e8e2c. Thumb callable address 0x0c1e8e2d.
 pub const CANOPUS_FW_QJS_CALL_CALLABLE: usize = canopus_thumb_callable(0x0c1e8e2dusize);
@@ -621,17 +624,17 @@ pub const CANOPUS_FW_UV_CLOSE_CALLABLE: usize = canopus_thumb_callable(0x0c1d31a
 /// Recovered `uv_get_default_loop` at 0x0c1d5c04. Thumb callable address 0x0c1d5c05.
 pub const CANOPUS_FW_UV_GET_DEFAULT_LOOP_CALLABLE: usize = canopus_thumb_callable(0x0c1d5c05usize);
 
-/// Recovered global `uv_loop_key` at 0x2006d47c.
-pub const canopus_fw_uv_loop_key: usize = 0x2006d47cusize;
+/// Recovered global `uv_loop_key` at 0x2006d498.
+pub const canopus_fw_uv_loop_key: usize = 0x2006d498usize;
 
 /// Recovered `uv_mutex_init` at 0x0c1d58d0. Thumb callable address 0x0c1d58d1.
 pub const CANOPUS_FW_UV_MUTEX_INIT_CALLABLE: usize = canopus_thumb_callable(0x0c1d58d1usize);
 
-/// Recovered `uv_mutex_lock` at 0x0c1d5ecc. Thumb callable address 0x0c1d5ecd.
-pub const CANOPUS_FW_UV_MUTEX_LOCK_CALLABLE: usize = canopus_thumb_callable(0x0c1d5ecdusize);
+/// Recovered `uv_mutex_lock` at 0x0c1d5cd8. Thumb callable address 0xc1d5cd9.
+pub const CANOPUS_FW_UV_MUTEX_LOCK_CALLABLE: usize = canopus_thumb_callable(0xc1d5cd9usize);
 
-/// Recovered `uv_mutex_unlock` at 0x0c1d5ee8. Thumb callable address 0x0c1d5ee9.
-pub const CANOPUS_FW_UV_MUTEX_UNLOCK_CALLABLE: usize = canopus_thumb_callable(0x0c1d5ee9usize);
+/// Recovered `uv_mutex_unlock` at 0x0c1d5cf4. Thumb callable address 0xc1d5cf5.
+pub const CANOPUS_FW_UV_MUTEX_UNLOCK_CALLABLE: usize = canopus_thumb_callable(0xc1d5cf5usize);
 
 /// Recovered `app_lookup` at 0x0c458e50. Thumb callable address 0x0c458e51.
 pub const CANOPUS_FW_APP_LOOKUP_CALLABLE: usize = canopus_thumb_callable(0x0c458e51usize);
@@ -783,6 +786,12 @@ pub const CANOPUS_FW_SPORT_TITLEBAR_DISPATCH_CALLABLE: usize = canopus_thumb_cal
 /// Recovered `watchface_manager_delete_watchface` at 0x0c45e524. Thumb callable address 0x0c45e525.
 pub const CANOPUS_FW_WATCHFACE_MANAGER_DELETE_WATCHFACE_CALLABLE: usize = canopus_thumb_callable(0x0c45e525usize);
 
+/// Recovered `ble_create_encrypted_connect` at 0x0c3deef0. Thumb callable address 0x0c3deef1.
+pub const CANOPUS_FW_BLE_CREATE_ENCRYPTED_CONNECT_CALLABLE: usize = canopus_thumb_callable(0x0c3deef1usize);
+
+/// Recovered `bts_ble_connect` at 0x0c3d51fc. Thumb callable address 0x0c3d51fd.
+pub const CANOPUS_FW_BTS_BLE_CONNECT_CALLABLE: usize = canopus_thumb_callable(0x0c3d51fdusize);
+
 /// Recovered `launcher_order_alloc` at 0x0c28b308. Thumb callable address 0x0c28b309.
 pub const CANOPUS_FW_LAUNCHER_ORDER_ALLOC_CALLABLE: usize = canopus_thumb_callable(0x0c28b309usize);
 
@@ -828,6 +837,7 @@ pub const CANOPUS_FW_LV_OBJ_INVALIDATE_CALLABLE: usize = canopus_thumb_callable(
 // app_launcher_data_init: restricted - not exported until context/ownership approved
 // app_launcher_del: restricted - not exported until context/ownership approved
 // app_lookup: restricted - not exported until context/ownership approved
+// ble_create_encrypted_connect: restricted - not exported until context/ownership approved
 // bt_adapter_get_instance: WITHDRAWN - no binding may ever be generated
 // bt_adapter_get_scan_mode: restricted - not exported until context/ownership approved
 // bt_adapter_get_state: WITHDRAWN - no binding may ever be generated
@@ -855,6 +865,7 @@ pub const CANOPUS_FW_LV_OBJ_INVALIDATE_CALLABLE: usize = canopus_thumb_callable(
 // bt_socket_server_receive: restricted - not exported until context/ownership approved
 // bt_timer_add: restricted - not exported until context/ownership approved
 // bt_timer_cancel: restricted - not exported until context/ownership approved
+// bts_ble_connect: restricted - not exported until context/ownership approved
 // bts_gap_find_by_owner: restricted - not exported until context/ownership approved
 // btsnoop_avdtp_recognizer: restricted - not exported until context/ownership approved
 // clock_gettime: restricted - not exported until context/ownership approved

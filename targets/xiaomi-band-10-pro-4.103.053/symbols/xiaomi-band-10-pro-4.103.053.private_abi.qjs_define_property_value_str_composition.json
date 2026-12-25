@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.053.private_abi.qjs_define_property_value_str_composition",
+  "target_id": "xiaomi-band-10-pro-4.103.053",
+  "name": "qjs_define_property_value_str_composition",
+  "kind": "compose",
+  "instruction_set": "n/a",
+  "prototype": "int qjs_define_property_value_str(JSContext *ctx, JSValue obj, const char *name, size_t len, JSValue value, int flags)",
+  "contexts": {
+    "allowed": [
+      "target-private"
+    ],
+    "blocking": true
+  },
+  "ownership": {
+    "argument": "This build inlines the wrapper. The module must call, in this order: (1) atom = JS_NewAtomLen(ctx, name, len) at 0xC294DCC (or the 3-argument core 0xC294B50); (2) the generic atom-plus-value define, which is NOT yet pinned on this build - the obvious-looking 0xC2A46F8 is the integer-key variant (it formats the key with \"%lld\") and must not be used for a name; (3) release the atom with 0xC2780B0 (or its inlined twin 0xC2780D4) unconditionally, including on the error path."
+  },
+  "proof": {
+    "static": "candidate",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "CANDIDATE",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: no candidate from the matcher."
+  },
+  "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. Composition note, not an address. The three pieces are each recorded individually; this record exists so the module-side adapter can be written against the same order .155 used."
+}

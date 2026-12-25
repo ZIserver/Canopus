@@ -2478,7 +2478,6 @@ static int32_t target_ui_apply(
                 }
                 target_unpadded(object);
                 target_style(object, CANOPUS_STYLE_RADIUS, (uint32_t)(bh / 2));
-                target_style(object, CANOPUS_STYLE_BG_OPA, 255u);
                 target_set_flag(object, CANOPUS_TARGET_FLAG_CLICKABLE, 1u);
                 add_event(object, target_row_events[slot],
                           CANOPUS_TARGET_EVENT_ALL, NULL);
@@ -2490,6 +2489,14 @@ static int32_t target_ui_apply(
             }
             set_size(object, bw, bh);
             target_set_hidden(object, 0u);
+            /* A button with no label is a pure hit target: Corona's card-wide
+             * reload area and the reload-image wrapper both use one. Painting
+             * the theme default background turned it into an opaque pill that
+             * covered the card text and the reload art. Keep it clickable but
+             * invisible; a labelled button keeps the filled look. Set every
+             * render because a reused slot may switch between the two. */
+            target_style(object, CANOPUS_STYLE_BG_OPA,
+                         node->primary_len == 0u ? 0u : 255u);
             /* The portable layout struct carries no x/y, so module pages use
              * margin_left/margin_top as absolute coordinates relative to the
              * content root. Without this every control stacks vertically and a
@@ -2500,6 +2507,12 @@ static int32_t target_ui_apply(
                 first = object;
             }
             previous = object;
+            /* target_dispatch_row reads this binding; a module-page BUTTON
+             * allocated a row slot but never wrote it, so every click on it
+             * saw event_id == 0 and was dropped (Corona's card-wide reload
+             * area and its reload button both did nothing). */
+            backend->bindings[slot] = (struct canopus_target_ui_binding){
+                snapshot->generation, node->key, node->event_id};
             used_mask |= (uint32_t)(1u << slot);
             continue;
         }
@@ -3030,13 +3043,13 @@ static int module_page_system_back(struct firmware_page_descriptor *page,
 #if defined(CANOPUS_MGR_APPINFO_1028)
     if (payload == NULL || payload[8] != 0x48u || payload[9] != 0u ||
 #elif defined(CANOPUS_MGR_APPINFO_N66)
-    /* n66 has no recovered back phase: the payload byte this callback receives
-     * was never verified against a value, and requiring one made the callback
-     * answer 0 for every gesture, so a module page could not be left at all.
-     * The Manager's own pages carry no extension callback and exit through the
-     * firmware default; a module page only needs on_back to decide whether it
-     * consumed the gesture. */
-    if (payload == NULL ||
+    /* n66's system-back handler is sub_C45E80C: it calls this descriptor slot
+     * (+0x64) with (page, event + 4), then compares the byte at event + 0x0C
+     * (payload[8]) with 0x36 before it builds the page-out animation. Only
+     * that completion phase may invoke the module's on_back; an earlier phase
+     * must return 0 untouched, otherwise the gate never passes (no exit
+     * animation) and the return gesture is consumed too early. */
+    if (payload == NULL || payload[8] != 0x36u ||
 #else
     if (payload == NULL || payload[8] != 0x36u ||
 #endif
@@ -3719,6 +3732,10 @@ static int manager_launcher_publish(void)
 static int module_activity_dispatch_install(void);
 #endif
 
+#if defined(CANOPUS_MGR_APPINFO_N66)
+static int n66_animation_classifier_install(void);
+#endif
+
 int canopus_manager_native_install(void)
 {
     typedef int (*app_install_fn)(const struct firmware_app_descriptor *,
@@ -3737,6 +3754,9 @@ int canopus_manager_native_install(void)
     /* Stock classification treats our app IDs as QuickApps and bypasses
      * native entry animations. Manager needs this before any module exists. */
     if (module_activity_dispatch_install() != 0) return -1;
+#endif
+#if defined(CANOPUS_MGR_APPINFO_N66)
+    (void)n66_animation_classifier_install();
 #endif
     installed_app = app_lookup(CANOPUS_MANAGER_TARGET_APP_ID);
     if (installed_app != NULL) {
@@ -3903,6 +3923,55 @@ static int module_dispatch_install(void)
 }
 #endif
 
+#if defined(CANOPUS_MGR_APPINFO_N66)
+/* Band 9 (n66) enter-animation gate.
+ *
+ * The page transition (sub_C35BCD4, file 0x0C45BCD4) asks an app-registry
+ * service object before choosing the animated branch:
+ *   ops = *(uint32_t *)(0x2006E868 + 0x10);  ops[0x28](app_id) != 0 -> no animation
+ * That is the n66 counterpart of o66's app_is_quickapp.  Our Manager id 0x004F is now inside the stock id range (<= 0x59), so the stock answer skips the animation.
+ * Wrap the classifier: answer 0 for the Manager, forward everything else.
+ */
+static uintptr_t n66_app_ops_shadow[64];
+static int32_t (*n66_app_ops_real_quickapp)(uint32_t app_id);
+
+static int32_t n66_module_not_quickapp(uint32_t app_id)
+{
+    struct canopus_supervisor_v1 *sup;
+    uint32_t i;
+
+    if (app_id == CANOPUS_MANAGER_TARGET_APP_ID) return 0;
+    /* Only ids actually assigned to a Canopus module slot may bypass the
+     * quickapp classifier. The launcher's 0xCC..0xDB range is shared with
+     * non-module pages (control centre, widget and app-list carriers); a
+     * blanket range test made those take the animated page-goto branch and
+     * their rendering broke / froze. */
+    sup = canopus_supervisor_get();
+    if (sup != 0) {
+        for (i = 0; i < CANOPUS_SUP_MODULE_SLOTS; i++) {
+            if (sup->modules[i].native_app_id != 0u &&
+                (uint32_t)sup->modules[i].native_app_id == app_id) return 0;
+        }
+    }
+    if (app_id == CANOPUS_SUP_NATIVE_APP_LEGACY_ID) return 0;
+    return n66_app_ops_real_quickapp(app_id);
+}
+
+static int n66_animation_classifier_install(void)
+{
+    uintptr_t *slot = (uintptr_t *)(uintptr_t)(0x2006E868u + 0x10u);
+    uintptr_t current = __atomic_load_n(slot, __ATOMIC_ACQUIRE);
+    uintptr_t *ops = (uintptr_t *)(uintptr_t)current;
+    if (current == 0u) return -1;
+    if (ops[10] == (uintptr_t)n66_module_not_quickapp) return 0;
+    canopus_memcpy(n66_app_ops_shadow, ops, sizeof(n66_app_ops_shadow));
+    n66_app_ops_real_quickapp = (int32_t (*)(uint32_t))(uintptr_t)n66_app_ops_shadow[10];
+    n66_app_ops_shadow[10] = (uintptr_t)n66_module_not_quickapp;
+    return __atomic_compare_exchange_n(slot, &current, (uintptr_t)n66_app_ops_shadow,
+                                       0, __ATOMIC_RELEASE, __ATOMIC_RELAXED) ? 0 : -1;
+}
+#endif
+
 /* Needed by both launcher ABIs; the o66 block above no longer defines it. */
 static int module_launcher_failed(struct module_launcher_entry *entry, int rc)
 {
@@ -3971,7 +4040,14 @@ int canopus_manager_target_app_publish(uint32_t slot,
 
     if (slot >= CANOPUS_SUP_MODULE_SLOTS || sup->modules[slot].native_app_id == 0u)
         return CANOPUS_SVC_ERR_ARGUMENT;
-    if (definition->page_count != 0u ||
+    /* Band 9 also carries modules that bring their own firmware page
+     * descriptors (page_count >= 1). They need no ui->set_entry: the page
+     * callbacks come from the module and the module builds the view itself on
+     * the root the firmware hands to on_create. */
+    if (definition->page_count > CANOPUS_UI_ENTRY_PAGES_MAX)
+        return CANOPUS_SVC_ERR_UNSUPPORTED;
+    canopus_memset(&ui, 0, sizeof(ui));
+    if (definition->page_count == 0u &&
         canopus_supervisor_ui_entry(sup, slot, &ui) != 0)
         return CANOPUS_SVC_ERR_UNSUPPORTED;
 
@@ -3996,9 +4072,34 @@ int canopus_manager_target_app_publish(uint32_t slot,
     entry->app.launcher_metadata_callback = module_launcher_labels[i];
     entry->app.hidden_flags = 0x02u;
     entry->page_count = ui.page_count ? ui.page_count : 1u;
-    if (entry->page_count > CANOPUS_UI_ENTRY_PAGES_MAX) return CANOPUS_SVC_ERR_NOMEM;
-    for (uint32_t route = 0u; route < entry->page_count; ++route)
-        target_descriptor_init(&entry->pages[route], page_name_module_ui, (uint16_t)route, entry->app.app_id);
+    if (definition->page_count != 0u) {
+        /* Native pages: copy the module's descriptors into the heap-resident
+         * entry. n66's app_install links the page pointers into the registry
+         * instead of copying them, so the descriptor itself must live as long
+         * as the app; only the module's page_name/callbacks have to stay put,
+         * and the module guarantees that (static storage). */
+        for (uint32_t route = 0u; route < definition->page_count; ++route) {
+            const struct firmware_page_descriptor *source =
+                (const struct firmware_page_descriptor *)definition->pages[route];
+            if (source == NULL || source->on_create == NULL) {
+                if (sup->platform->heap_release != NULL)
+                    sup->platform->heap_release(sup->platform_cookie, entry);
+                return CANOPUS_SVC_ERR_UNSUPPORTED;
+            }
+            canopus_memcpy(&entry->pages[route], source,
+                           sizeof(entry->pages[route]));
+            entry->pages[route].app_id = entry->app.app_id;
+            entry->pages[route].page_id = (uint16_t)route;
+            /* Same cache policy as a module page: keep the view on push so the
+             * module's own LVGL objects are not destroyed under it. */
+            entry->pages[route].cache_policy = 6u;
+        }
+        entry->page_count = definition->page_count;
+    } else {
+        if (entry->page_count > CANOPUS_UI_ENTRY_PAGES_MAX) return CANOPUS_SVC_ERR_NOMEM;
+        for (uint32_t route = 0u; route < entry->page_count; ++route)
+            target_descriptor_init(&entry->pages[route], page_name_module_ui, (uint16_t)route, entry->app.app_id);
+    }
     entry->slot = slot;
     entry->state = MODULE_LAUNCHER_QUEUED;
     module_launchers[i] = entry;

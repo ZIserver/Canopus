@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.053.private_abi.uv_async_init",
+  "target_id": "xiaomi-band-10-pro-4.103.053",
+  "name": "uv_async_init",
+  "kind": "function",
+  "instruction_set": "thumb",
+  "prototype": "int uv_async_init(uv_loop_t *loop, uv_async_t *handle, uv_async_cb cb)",
+  "contexts": {
+    "allowed": [
+      "target-private"
+    ],
+    "blocking": true
+  },
+  "ownership": {
+    "argument": "Producer of the async handle layout: it names the busy word, the callback slot and the pending queue node the module has to read."
+  },
+  "proof": {
+    "static": "candidate",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "CANDIDATE",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: no candidate from the matcher."
+  },
+  "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. busy word 6 (handle+24), pending word 27 (handle+108), callback +96, pending queue node +100. q66 uses pending word 15, so this must not be inherited.",
+  "calling_convention": "arm-aapcs"
+}

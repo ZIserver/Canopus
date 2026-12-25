@@ -2115,6 +2115,35 @@ static int sup_bt_is_connected(void *cookie)
 #define SUP_BT_IS_CONNECTED 0
 #endif
 
+/* Band 9 / Bluelet scan window. Provenance: the class vtable is the literal the
+ * adapter constructor writes at 0x0C43ADDA, and the btm getter 0x0C3D336D is
+ * device-confirmed safe (activation completes with it). Read-only diagnostic. */
+#if defined(CANOPUS_SUP_BAND9_BOOTSTRAP)
+#define CANOPUS_SUP_BT_VTABLE_SCAN UINT32_C(0x2C6E1D9C)
+#define CANOPUS_SUP_BT_SCAN_BASE UINT32_C(0x20000000)
+#define CANOPUS_SUP_BT_SCAN_END UINT32_C(0x20100000)
+#endif
+
+/* Band 9: locate the adapter class instance. The object is created with
+ * operator new(0x240) and its first word is the vtable, so a scan of the
+ * architectural SRAM window finds it without calling anything. */
+#if defined(CANOPUS_SUP_BT_VTABLE_SCAN)
+static uintptr_t sup_bt_adapter_object(void *cookie)
+{
+    const uint32_t want = (uint32_t)CANOPUS_SUP_BT_VTABLE_SCAN;
+    uintptr_t address;
+    (void)cookie;
+    for (address = (uintptr_t)CANOPUS_SUP_BT_SCAN_BASE;
+         address < (uintptr_t)CANOPUS_SUP_BT_SCAN_END; address += 4u) {
+        if (*(volatile uint32_t *)address == want) return address;
+    }
+    return 0u;
+}
+#define SUP_BT_ADAPTER_OBJECT sup_bt_adapter_object
+#else
+#define SUP_BT_ADAPTER_OBJECT 0
+#endif
+
 #if defined(CANOPUS_SUP_LV_TIMER_CREATE) && defined(CANOPUS_SUP_CLOCK_GETTIME) && \
     !defined(CANOPUS_SUP_HEADLESS)
 static void *s_service_timer;
@@ -2228,6 +2257,7 @@ const struct canopus_sup_platform_v1 canopus_sup_platform = {
     SUP_GET_PROPERTY,
     SUP_BT_ADAPTER_STATE,
     SUP_BT_IS_CONNECTED,
+    SUP_BT_ADAPTER_OBJECT,
     SUP_TIMER_PUMP,
     SUP_BACKGROUND_PUMP,
     sup_l2_send,

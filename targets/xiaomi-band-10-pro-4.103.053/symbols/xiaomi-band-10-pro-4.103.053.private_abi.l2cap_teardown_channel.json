@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.053.private_abi.l2cap_teardown_channel",
+  "target_id": "xiaomi-band-10-pro-4.103.053",
+  "name": "l2cap_teardown_channel",
+  "kind": "function",
+  "instruction_set": "thumb",
+  "entry_address": "0xc3d1fd4",
+  "prototype": "int l2cap_teardown_channel(void *channel,uint16_t reason)",
+  "contexts": {
+    "allowed": [
+      "target-private"
+    ],
+    "blocking": false
+  },
+  "ownership": {
+    "argument": "Removes channel, releases timers and queues, allocates callback payload12bytes{cid+0,reason+2,peer+4} and calls callback event6 before freeing channel allocation."
+  },
+  "proof": {
+    "static": "recovered",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "STATIC_RECOVERED",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: body differs (instruction fingerprint and pseudocode)."
+  },
+  "calling_convention": "arm-aapcs",
+  "notes": "body differs (instruction fingerprint and pseudocode). Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target.",
+  "callable_address": "0xc3d1fd5"
+}

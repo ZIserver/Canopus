@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "type_id": "xiaomi-band-10-pro-4.103.053.type.canopus_lvx_event_cb.v1",
+  "target_id": "xiaomi-band-10-pro-4.103.053",
+  "kind": "typedef",
+  "name": "canopus_lvx_event_cb",
+  "size": 4,
+  "alignment": 4,
+  "prototype": "void(void *)",
+  "provenance": {
+    "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
+    "evidence_ids": [
+      "EVID-UI-001"
+    ],
+    "source": "LVGL event callback ABI; used by lvx_page_title_create back-callback, lv_obj_add_event_cb, and lv_timer_create"
+  }
+}

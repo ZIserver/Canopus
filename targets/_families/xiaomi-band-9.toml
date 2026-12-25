@@ -6,8 +6,10 @@ manager_backend = "manager/target/lvgl_v8/canopus_manager_target_lvgl_v8.c"
 # 2026-12-11: 142,792 -> 143,392 for module-page cards (a captionless section
 # with a background becomes the rounded panel its rows sit in), authored row
 # positions and an opaque module page surface; 144,384 leaves one KiB.
-supervisor_max_size = 144384
-supervisor_max_resident = 192512
+# 2026-12-18: 144,384 -> 144,640 for the module-page button binding (clicks)
+# and the n66 back-phase gate (exit animation); measured 144,460 bytes.
+supervisor_max_size = 144640
+supervisor_max_resident = 192640
 loader_sources = [
   "runtime/loader/canopus_arm_reloc.c",
   "runtime/loader/canopus_elf32_loader.c",

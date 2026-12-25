@@ -2326,6 +2326,16 @@ static uint32_t svc_bt_adapter_state(const struct canopus_context_v1 *ctx)
     return state;
 }
 
+/* Diagnostic: where the firmware's adapter object lives (0 when not found). */
+static uint32_t svc_bt_adapter_object(const struct canopus_context_v1 *ctx)
+{
+    (void)ctx;
+    if (s_sup == 0 || s_sup->platform == 0 || s_sup->platform->bt_adapter_object == 0) {
+        return 0u;
+    }
+    return (uint32_t)s_sup->platform->bt_adapter_object(s_sup->platform_cookie);
+}
+
 /* ---- UI page entries (ADR-CAN-010) ------------------------------------ */
 
 static int32_t svc_ui_set_entry(const struct canopus_context_v1 *ctx,
@@ -2585,7 +2595,7 @@ void canopus_supervisor_services_bind(struct canopus_supervisor_v1 *sup)
     s_services.group_version[CANOPUS_SVC_LOG] = 1u;
     s_services.group_version[CANOPUS_SVC_HOOK] = 1u;
     s_services.group_version[CANOPUS_SVC_SYSTEM] = 1u;
-    s_services.group_version[CANOPUS_SVC_BLUETOOTH] = 1u;
+    s_services.group_version[CANOPUS_SVC_BLUETOOTH] = 2u;
     s_services.group_version[CANOPUS_SVC_KV] = 1u;
     s_services.group_version[CANOPUS_SVC_HAPTICS] = 1u;
     s_services.group_version[CANOPUS_SVC_DISPLAY] = 1u;
@@ -2706,6 +2716,7 @@ void canopus_supervisor_services_bind(struct canopus_supervisor_v1 *sup)
     s_bt_obj.l2_register_rx = svc_bt_l2_register_rx;
     s_bt_obj.is_connected = svc_bt_is_connected;
     s_bt_obj.adapter_state = svc_bt_adapter_state;
+    s_bt_obj.adapter_object = svc_bt_adapter_object;
 
     /* Haptics Object */
     s_haptics_obj.vibrate = svc_haptics_vibrate;

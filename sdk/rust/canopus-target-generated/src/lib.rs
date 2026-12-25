@@ -30,6 +30,12 @@ include!("generated_xiaomi_band_10_pro_3_101_036.rs");
 #[cfg(feature = "target-xiaomi-band-10-pro-3-101-043")]
 include!("generated_xiaomi_band_10_pro_3_101_043.rs");
 
+#[cfg(feature = "target-xiaomi-band-11-4-100-211")]
+include!("generated_xiaomi_band_11_4_100_211.rs");
+
+#[cfg(feature = "target-xiaomi-band-10-pro-4-103-053")]
+include!("generated_xiaomi_band_10_pro_4_103_053.rs");
+
 #[cfg(feature = "target-xiaomi-band-11-4-100-139")]
 include!("generated_xiaomi_band_11_4_100_139.rs");
 

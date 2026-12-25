@@ -2,8 +2,8 @@ schema = 1
 
 [module]
 id = "filex"
-version = "0.3.8"
-version_code = 11
+version = "0.3.9"
+version_code = 12
 kind = "target"
 language = "c"
 lifecycle = "resident-after-activation"

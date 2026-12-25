@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.053.private_abi.qjs_get_typed_array_buffer_composition",
+  "target_id": "xiaomi-band-10-pro-4.103.053",
+  "name": "qjs_get_typed_array_buffer_composition",
+  "kind": "compose",
+  "instruction_set": "n/a",
+  "prototype": "JSValue qjs_get_typed_array_buffer(JSContext *ctx, JSValue value, size_t *poffset, size_t *plength, size_t *pelement_size)",
+  "contexts": {
+    "allowed": [
+      "target-private"
+    ],
+    "blocking": true
+  },
+  "ownership": {
+    "argument": "Composed from the measured typed-array layout: payload pointer at object+0x24, element count at object+0x28, and the element size derived from the class id at object+6 - 23 for Uint8Array (1 byte) and 25 for Uint16Array (2 bytes), the ids being consecutive across the typed-array run. The byte offset output is NOT measured on this build: only the payload and the element count were confirmed, so poffset must be treated as unusable until an offset field is observed."
+  },
+  "proof": {
+    "static": "candidate",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "CANDIDATE",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: no candidate from the matcher."
+  },
+  "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. Composed from the measured typed-array layout: payload pointer at object+0x24, element count at object+0x28, and the element size derived from the class id at object+6 - 23 for Uint8Array (1 byte) and 25 for Uint16Array (2 bytes), the ids being consecutive across the typed-array run."
+}

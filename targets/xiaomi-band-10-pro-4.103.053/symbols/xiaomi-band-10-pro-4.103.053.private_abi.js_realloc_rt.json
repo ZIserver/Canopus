@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.053.private_abi.js_realloc_rt",
+  "target_id": "xiaomi-band-10-pro-4.103.053",
+  "name": "js_realloc_rt",
+  "kind": "function",
+  "instruction_set": "thumb",
+  "entry_address": "0xc26dcb8",
+  "prototype": "void *js_realloc_rt(JSRuntime *rt, void *ptr, size_t size)",
+  "calling_convention": "arm-aapcs",
+  "contexts": {
+    "allowed": [
+      "target-private"
+    ],
+    "blocking": true
+  },
+  "ownership": {
+    "argument": "The composition primitive for the module is js_realloc_rt(rt, NULL, size): the realloc hook is the only exported malloc-family entry on this build, and realloc(NULL, size) is a malloc. Corrects the earlier assumption that 0xC2D10F8 is a js_malloc_rt wrapper; it is the realloc slot."
+  },
+  "proof": {
+    "static": "recovered",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "STATIC_RECOVERED",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: body differs (instruction fingerprint and pseudocode)."
+  },
+  "notes": "body differs (instruction fingerprint and pseudocode). Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target.",
+  "callable_address": "0xc26dcb9"
+}

@@ -424,6 +424,9 @@ pub struct CanopusBluetoothObj {
     ) -> i32,
     pub is_connected: unsafe extern "C" fn(ctx: *const ContextV1) -> i32,
     pub adapter_state: unsafe extern "C" fn(ctx: *const ContextV1) -> u32,
+    /// Group version 2: where the firmware's adapter object lives, or 0.
+    /// Read-only diagnostic; the object's method table is not called.
+    pub adapter_object: unsafe extern "C" fn(ctx: *const ContextV1) -> u32,
 }
 
 #[repr(C)]

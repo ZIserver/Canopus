@@ -4,7 +4,7 @@
  * firmware : 3.1.35 (Oct 10 2026 16:23:30)
  * sha256   : 03e838857f68a98688173053c19990571c44a561cbb90d92a7fa798c85a32522
  * revision : 1
- * input_digest: f0dde51b768399a7
+ * input_digest: a9574a4ff0e4a1d2
  * STATIC TEST ABI: restricted STATIC_RECOVERED records are
 * emitted as addresses for loader bring-up. This is not an
 * approval and must not be shipped as a production artifact.
@@ -412,8 +412,8 @@ static inline void canopus_fw_wakelock_release(void * a0) {
     return ((canopus_fw_wakelock_release_fn)(uintptr_t)0x0c460355)(a0);
 }
 
-/* Recovered global `bts_adapter_ready` at 0x200ac470. */
-#define canopus_fw_bts_adapter_ready ((void *)(uintptr_t)0x200ac470u)
+/* Recovered global `bts_adapter_ready` at 0x200ac3e8. */
+#define canopus_fw_bts_adapter_ready ((void *)(uintptr_t)0x200ac3e8u)
 
 typedef int (*canopus_fw_bts_gap_find_by_owner_fn)(uintptr_t);
 static inline int canopus_fw_bts_gap_find_by_owner(uintptr_t a0) {
@@ -471,14 +471,17 @@ static inline int canopus_fw_bt_queue_free(void * a0) {
 /* bt_remove_bond_private: skipped (argument type not mappable) */
 /* bt_timer_add: skipped (argument type not mappable) */
 /* bt_timer_cancel: skipped (argument type not mappable) */
-/* Recovered global `ferry_application_vtable` at 0x2c6b769c. */
-#define canopus_fw_ferry_application_vtable ((void *)(uintptr_t)0x2c6b769cu)
+/* Recovered global `current_task` at 0x2007da18. */
+#define canopus_fw_current_task ((void *)(uintptr_t)0x2007da18u)
+
+/* Recovered global `ferry_application_vtable` at 0x2c6b838c. */
+#define canopus_fw_ferry_application_vtable ((void *)(uintptr_t)0x2c6b838cu)
 
 /* Recovered global `ferry_framework_instance` at 0x200a9d80. */
 #define canopus_fw_ferry_framework_instance ((void *)(uintptr_t)0x200a9d80u)
 
-/* Recovered global `ferry_framework_vtable` at 0x2c693a28. */
-#define canopus_fw_ferry_framework_vtable ((void *)(uintptr_t)0x2c693a28u)
+/* Recovered global `ferry_framework_vtable` at 0x2c694718. */
+#define canopus_fw_ferry_framework_vtable ((void *)(uintptr_t)0x2c694718u)
 
 typedef int (*canopus_fw_file_close_fn)(void *);
 static inline int canopus_fw_file_close(void * a0) {
@@ -633,8 +636,8 @@ static inline int canopus_fw_legacy_scan_stop(uintptr_t a0) {
 }
 
 /* legacy_set_export: skipped (argument type not mappable) */
-/* Recovered global `legacy_typed_array_element_shifts` at 0x2c602807. */
-#define canopus_fw_legacy_typed_array_element_shifts ((void *)(uintptr_t)0x2c602807u)
+/* Recovered global `legacy_typed_array_element_shifts` at 0x2c6050df. */
+#define canopus_fw_legacy_typed_array_element_shifts ((void *)(uintptr_t)0x2c6050dfu)
 
 /* Recovered global `miwear_bluetooth_owner_loop` at 0x200ac580. */
 #define canopus_fw_miwear_bluetooth_owner_loop ((void *)(uintptr_t)0x200ac580u)
@@ -673,8 +676,8 @@ static inline int canopus_fw_nxmutex_unlock(void * a0) {
 }
 
 /* nxsched_foreach: skipped (argument type not mappable) */
-/* Recovered global `pipe_file_operations` at 0x2c724530. */
-#define canopus_fw_pipe_file_operations ((void *)(uintptr_t)0x2c724530u)
+/* Recovered global `pipe_file_operations` at 0x2c725248. */
+#define canopus_fw_pipe_file_operations ((void *)(uintptr_t)0x2c725248u)
 
 /* qjs_call: skipped (return type 'uint64_t' not mappable) */
 /* qjs_define_property_value_str: skipped (argument type not mappable) */
@@ -723,8 +726,8 @@ static inline void * canopus_fw_uv_get_default_loop(void) {
     return ((canopus_fw_uv_get_default_loop_fn)(uintptr_t)0x0c1d5c05)();
 }
 
-/* Recovered global `uv_loop_key` at 0x2006d47c. */
-#define canopus_fw_uv_loop_key ((void *)(uintptr_t)0x2006d47cu)
+/* Recovered global `uv_loop_key` at 0x2006d498. */
+#define canopus_fw_uv_loop_key ((void *)(uintptr_t)0x2006d498u)
 
 typedef int (*canopus_fw_uv_mutex_init_fn)(void *);
 static inline int canopus_fw_uv_mutex_init(void * a0) {
@@ -733,12 +736,12 @@ static inline int canopus_fw_uv_mutex_init(void * a0) {
 
 typedef void (*canopus_fw_uv_mutex_lock_fn)(void *);
 static inline void canopus_fw_uv_mutex_lock(void * a0) {
-    return ((canopus_fw_uv_mutex_lock_fn)(uintptr_t)0x0c1d5ecd)(a0);
+    return ((canopus_fw_uv_mutex_lock_fn)(uintptr_t)0xc1d5cd9)(a0);
 }
 
 typedef void (*canopus_fw_uv_mutex_unlock_fn)(void *);
 static inline void canopus_fw_uv_mutex_unlock(void * a0) {
-    return ((canopus_fw_uv_mutex_unlock_fn)(uintptr_t)0x0c1d5ee9)(a0);
+    return ((canopus_fw_uv_mutex_unlock_fn)(uintptr_t)0xc1d5cf5)(a0);
 }
 
 typedef void * (*canopus_fw_app_lookup_fn)(uint16_t);
@@ -970,6 +973,16 @@ static inline void * canopus_fw_miwear_font_create(int a0, int16_t a1) {
 typedef int (*canopus_fw_watchface_manager_delete_watchface_fn)(const char *);
 static inline int canopus_fw_watchface_manager_delete_watchface(const char * a0) {
     return ((canopus_fw_watchface_manager_delete_watchface_fn)(uintptr_t)0x0c45e525)(a0);
+}
+
+typedef int (*canopus_fw_ble_create_encrypted_connect_fn)(uint32_t, int, const void *);
+static inline int canopus_fw_ble_create_encrypted_connect(uint32_t a0, int a1, const void * a2) {
+    return ((canopus_fw_ble_create_encrypted_connect_fn)(uintptr_t)0x0c3deef1)(a0, a1, a2);
+}
+
+typedef int (*canopus_fw_bts_ble_connect_fn)(uint32_t, const void *);
+static inline int canopus_fw_bts_ble_connect(uint32_t a0, const void * a1) {
+    return ((canopus_fw_bts_ble_connect_fn)(uintptr_t)0x0c3d51fd)(a0, a1);
 }
 
 typedef void * (*canopus_fw_launcher_order_alloc_fn)(void *);

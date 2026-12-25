@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.053.private_abi.p67_battery_child_count",
+  "target_id": "xiaomi-band-10-pro-4.103.053",
+  "name": "p67_battery_child_count",
+  "kind": "function",
+  "instruction_set": "thumb",
+  "entry_address": "0xc596660",
+  "calling_convention": "arm-aapcs",
+  "prototype": "uint32_t (void *object)",
+  "contexts": {
+    "allowed": [
+      "ui-owner-thread"
+    ],
+    "blocking": false
+  },
+  "ownership": {
+    "argument": "Borrowed live native Control Center status-bar object from slot 0x2010fe60, independently checked to have parent root from slot 0x2010fe50.",
+    "return_value": "Child count only; reject count above 16 before enumerating."
+  },
+  "proof": {
+    "static": "recovered",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "STATIC_RECOVERED",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: identical pseudocode but no caller or positional support."
+  },
+  "notes": "identical pseudocode but no caller or positional support. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. Bounded read-only battery discovery by exact class, not a fixed child index. No creation, deletion, or global-tree mutation. Hardware NOT_PROBED.",
+  "callable_address": "0xc596661"
+}

@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.053.private_abi.gap_scan_report",
+  "target_id": "xiaomi-band-10-pro-4.103.053",
+  "name": "gap_scan_report",
+  "kind": "layout",
+  "instruction_set": "n/a",
+  "prototype": "struct { u32 field0; u16 field4; u8 pad; u8 rssi; u8 addr_type; u8 length; u8 address[6]; ... }",
+  "calling_convention": "arm-aapcs",
+  "contexts": {
+    "allowed": [
+      "target-private"
+    ],
+    "blocking": true
+  },
+  "ownership": {
+    "argument": "App-facing scan record: 0x54 bytes (allocation in the same callback), list links at +0/+4, the dword from report+0 at +8, the u16 from report+4 at +0xC, RSSI at +0x10, a flag byte at +0x11, the length at +0x12, the address at +0x13 followed by the payload."
+  },
+  "proof": {
+    "static": "candidate",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "CANDIDATE",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: no candidate from the matcher."
+  },
+  "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. App-facing scan record: 0x54 bytes (allocation in the same callback), list links at +0/+4, the dword from report+0 at +8, the u16 from report+4 at +0xC, RSSI at +0x10, a flag byte at +0x11, the length at +0x12, the address at +0x13 followed by the payload."
+}

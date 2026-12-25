@@ -137,6 +137,9 @@ struct canopus_sup_platform_v1 {
      * exists (0/1; BUSY until the firmware has reported it). */
     int (*bt_adapter_state)(void *cookie, uint32_t *state);
     int (*bt_is_connected)(void *cookie);
+    /* Where the firmware's C++ adapter object lives, found by scanning SRAM
+     * for its class vtable. Read-only; 0 when absent or unsupported. */
+    uintptr_t (*bt_adapter_object)(void *cookie);
     /* Start a boot-resident event source on the serialized module/UI task.
      * It must keep calling poll after module activation returns. No source
      * means timer_create returns UNSUPPORTED; no worker may invoke UI callbacks. */

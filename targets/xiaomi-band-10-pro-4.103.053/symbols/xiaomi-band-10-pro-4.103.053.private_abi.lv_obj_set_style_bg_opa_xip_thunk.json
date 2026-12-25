@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.053.private_abi.lv_obj_set_style_bg_opa_xip_thunk",
+  "target_id": "xiaomi-band-10-pro-4.103.053",
+  "name": "lv_obj_set_style_bg_opa_xip_thunk",
+  "kind": "function",
+  "instruction_set": "thumb",
+  "entry_address": "0xc596ac8",
+  "calling_convention": "arm-aapcs",
+  "contexts": {
+    "allowed": [
+      "target-private-ui-owner"
+    ],
+    "blocking": true
+  },
+  "ownership": {
+    "argument": "Borrowed live LVGL object in r0, opacity in r1 and style selector in r2. Resource Hook changes only the validated control-center container with selector zero.",
+    "return_value": "No ownership transfer and no success-code ABI. Setter may allocate a native local style and synchronously refresh layout/style."
+  },
+  "side_effects": [
+    "mutates_local_widget_style",
+    "may_allocate_native_style",
+    "may_refresh_widget_style_and_layout"
+  ],
+  "proof": {
+    "static": "recovered",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "STATIC_RECOVERED",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: identical pseudocode but no caller or positional support."
+  },
+  "notes": "identical pseudocode but no caller or positional support. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. Exact Resource Hook control-center identity only. Audited ABI: void(void *obj, uint32_t opacity, uint32_t selector). No prototype field or new callable wrapper is exported. Existing lv_obj_set_style_bg_opa canonical record is retained. Restricted STATIC_RECOVERED/PENDING, device not_probed. No additional target, address range or transitive callee is authorized.",
+  "callable_address": "0xc596ac9"
+}
