@@ -1793,7 +1793,7 @@ TEST(l2_receive_registration_is_validated_delivered_and_released)
 
 static int g_connect_calls;
 static uint32_t g_connect_kind, g_connect_len;
-static uint8_t g_connect_data[CANOPUS_CONNECT_DATA_MAX + 1u];
+static uint8_t g_connect_data[CANOPUS_L2_MAX_PAYLOAD];
 static int g_connect_text_terminated;
 static const struct canopus_context_v1 *g_connect_ctx;
 static void *g_connect_user;
@@ -1813,7 +1813,7 @@ static void on_connect(const struct canopus_context_v1 *ctx, uint32_t kind, cons
 static uint32_t connect_raw(struct canopus_supervisor_v1 *sup, uint32_t command,
                             const uint8_t *payload, uint32_t len, uint8_t *status)
 {
-    uint8_t request[CANOPUS_TRANSPORT_V2_HEADER_SIZE + CANOPUS_PROTO_MAX_PAYLOAD];
+    uint8_t request[CANOPUS_TRANSPORT_V2_HEADER_SIZE + CANOPUS_L2_MAX_PAYLOAD];
     uint8_t response[CANOPUS_TRANSPORT_V2_HEADER_SIZE + CANOPUS_PROTO_MAX_PAYLOAD];
     struct canopus_proto_request_v1 req = { CANOPUS_PROTO_MAGIC, CANOPUS_PROTO_REQUEST_SIZE,
         CANOPUS_ABI_MAJOR, CANOPUS_ABI_MINOR, 0, 77u, 0, 0 };
@@ -1837,7 +1837,7 @@ static uint32_t connect_raw(struct canopus_supervisor_v1 *sup, uint32_t command,
 static uint32_t connect_rpc(struct canopus_supervisor_v1 *sup, uint32_t command, uint8_t first,
                             const char *id, const void *data, uint32_t len, uint8_t *status)
 {
-    uint8_t payload[CANOPUS_PROTO_MAX_PAYLOAD];
+    uint8_t payload[CANOPUS_L2_MAX_PAYLOAD];
     uint32_t id_len = (uint32_t)strlen(id);
     payload[0] = first;
     payload[1] = (uint8_t)id_len;
@@ -1862,7 +1862,7 @@ TEST(connect_delivers_phone_messages_to_the_module_and_refuses_what_it_cannot_de
 {
     struct canopus_supervisor_v1 sup;
     const struct canopus_context_v1 *ctx;
-    uint8_t status, big[CANOPUS_CONNECT_DATA_MAX + 1u], bad[4] = {1u, 0u, 'a', 'b'};
+    uint8_t status, big[CANOPUS_L2_MAX_PAYLOAD], bad[4] = {1u, 0u, 'a', 'b'};
     int token = 0;
     uint32_t i;
     setup_hw(&sup);
@@ -1897,12 +1897,58 @@ TEST(connect_delivers_phone_messages_to_the_module_and_refuses_what_it_cannot_de
     CHECK_EQ(g_connect_len, 4u);
     CHECK(memcmp(g_connect_data, "\0\1\2\377", 4) == 0);
 
+    for (i = 0u; i < sizeof(big); i++) big[i] = (uint8_t)('a' + (i % 26u));
+    CHECK_EQ(phone_sends(&sup, CANOPUS_CONNECT_TEXT, "echo", big, CANOPUS_CONNECT_DATA_MAX, &status), CANOPUS_RESULT_COMPLETED);
+    CHECK_EQ(g_connect_len, CANOPUS_CONNECT_DATA_MAX);
+    CHECK(g_connect_text_terminated);
+    CHECK(memcmp(g_connect_data, big, CANOPUS_CONNECT_DATA_MAX) == 0);
+    CHECK_EQ(phone_sends(&sup, CANOPUS_CONNECT_TEXT, "echo", big, CANOPUS_CONNECT_DATA_MAX + 1u, &status), CANOPUS_RESULT_REJECTED);
+    CHECK_EQ(status, CANOPUS_CONNECT_STATUS_FORMAT);
+
     for (i = 0u; i < sizeof(big); i++) big[i] = (uint8_t)i;
     CHECK_EQ(phone_sends(&sup, CANOPUS_CONNECT_BINARY, "echo", big, CANOPUS_CONNECT_DATA_MAX, &status), CANOPUS_RESULT_COMPLETED);
     CHECK_EQ(g_connect_len, CANOPUS_CONNECT_DATA_MAX);
     CHECK(memcmp(g_connect_data, big, CANOPUS_CONNECT_DATA_MAX) == 0);
-    CHECK_EQ(phone_sends(&sup, CANOPUS_CONNECT_BINARY, "echo", big, CANOPUS_CONNECT_DATA_MAX + 1u, &status), CANOPUS_RESULT_REJECTED);
-    CHECK_EQ(status, CANOPUS_CONNECT_STATUS_FORMAT);
+    /* Large binary frames up to CANOPUS_L2_MAX_PAYLOAD - (2 + id_len) are delivered zero-copy. */
+    CHECK_EQ(phone_sends(&sup, CANOPUS_CONNECT_BINARY, "echo", big, CANOPUS_L2_MAX_PAYLOAD - 6u, &status), CANOPUS_RESULT_COMPLETED);
+    CHECK_EQ(g_connect_len, CANOPUS_L2_MAX_PAYLOAD - 6u);
+    CHECK(memcmp(g_connect_data, big, CANOPUS_L2_MAX_PAYLOAD - 6u) == 0);
+
+    /* NO_REPLY suppresses the CPC2 response on CONNECT_SEND while still delivering to the module,
+     * and fails closed on non-CONNECT_SEND commands and unknown flag bits. */
+    {
+        uint8_t req_buf[CANOPUS_TRANSPORT_V2_HEADER_SIZE + 16u];
+        uint8_t resp_buf[CANOPUS_TRANSPORT_V2_HEADER_SIZE + 64u];
+        uint8_t body[10u] = { CANOPUS_CONNECT_BINARY, 4u, 'e', 'c', 'h', 'o', 0xdeu, 0xadu, 0xbeu, 0xefu };
+        struct canopus_proto_request_v1 req = {
+            .magic = CANOPUS_PROTO_MAGIC,
+            .struct_size = CANOPUS_PROTO_REQUEST_SIZE,
+            .abi_major = CANOPUS_ABI_MAJOR,
+            .abi_minor = CANOPUS_ABI_MINOR,
+            .command = CANOPUS_CMD_CONNECT_SEND,
+            .request_id = 88u,
+            .payload_size = sizeof(body),
+            .flags = CANOPUS_TRANSPORT_V2_FLAG_NO_REPLY,
+        };
+        int n = canopus_transport_v2_encode_request(&req, body, req_buf, sizeof(req_buf));
+        CHECK(n > 0);
+        g_connect_calls = 0;
+        CHECK_EQ(canopus_supervisor_handle_l2_packet(&sup, req_buf, (uint32_t)n, resp_buf, sizeof(resp_buf)), 0);
+        CHECK_EQ(g_connect_calls, 1);
+        CHECK_EQ(g_connect_len, 4u);
+        CHECK(memcmp(g_connect_data, body + 6u, 4u) == 0);
+
+        /* Non-CONNECT_SEND with NO_REPLY must fail closed. */
+        req.command = CANOPUS_CMD_QUERY_DEVICE;
+        req.payload_size = 0u;
+        n = canopus_transport_v2_encode_request(&req, 0, req_buf, sizeof(req_buf));
+        CHECK(n > 0);
+        CHECK_EQ(canopus_supervisor_handle_l2_packet(&sup, req_buf, (uint32_t)n, resp_buf, sizeof(resp_buf)), -1);
+
+        /* Unknown flag bit on wire fails closed. */
+        req_buf[24] = 0x02u;
+        CHECK_EQ(canopus_supervisor_handle_l2_packet(&sup, req_buf, (uint32_t)n, resp_buf, sizeof(resp_buf)), -1);
+    }
 
     /* malformed frames never reach the module */
     g_connect_calls = 0;
@@ -2889,6 +2935,145 @@ TEST(ui_posts_wait_for_owner_heartbeat_and_cancel_on_release)
     CHECK_EQ(ctx->ui->post(ctx, ui_post_counter, &s_post_calls), CANOPUS_SVC_ERR_UNSUPPORTED);
 }
 
+static const char *test_locale;
+
+static int locale_property(void *cookie, const char *key, char *buf, uint32_t size)
+{
+    (void)cookie;
+    if (strcmp(key, "persist.locale") != 0) return -2;
+    return snprintf(buf, size, "%s", test_locale);
+}
+
+static int32_t legacy_set_entry(const struct canopus_context_v1 *ctx,
+                                const struct canopus_ui_entry_v1 *entry)
+{
+    (void)ctx;
+    return strcmp(entry->label, "Fallback") == 0 ? 0 : -1;
+}
+
+TEST(localized_entry_follows_manager_locale_without_replacing_borrowed_text)
+{
+    static const uint8_t pack[] = {
+        'C','I','1','8', 2,0,0,0, 2,0,0,0,
+        1,0,0,0, 36,0,0,0, 28,0,0,0,
+        3,0,0,0, 64,0,0,0, 4,0,0,0,
+        'E','N',0, '1','2','3','4','5','6','7','8','9','0','1','2',
+        '3','4','5','6','7','8','9','0','1','2','3','4',0, 'T','W',0,0
+    };
+    struct canopus_supervisor_v1 sup;
+    struct canopus_sup_platform_v1 pf = platform_with_fs;
+    pf.ui_page_close = p_ui_page_close;
+    pf.get_property = locale_property;
+    test_locale = "en-US";
+    g_heap_live = 0;
+    setup(&sup, &pf);
+    const struct canopus_context_v1 *ctx = canopus_supervisor_context(&sup, 0);
+    const struct canopus_ui_entry_v1 entry = {
+        .struct_size = sizeof(entry), .label = "Fallback", .on_open = entry_open
+    };
+    char label[CANOPUS_UI_ENTRY_LABEL_MAX];
+    struct canopus_context_v1 old = *ctx;
+    old.struct_size = offsetof(struct canopus_context_v1, set_localized_entry);
+    old.ui = &(const struct canopus_ui_obj){.set_entry = legacy_set_entry};
+    CHECK_EQ(canopus_ui_set_localized_entry(&old, &entry, 0), 0);
+
+    g_last_open_flags = 0;
+    CHECK_EQ(canopus_ui_set_localized_entry(ctx, &entry, 0), 0);
+    CHECK_EQ(g_last_open_flags, 0);
+    CHECK_EQ(canopus_supervisor_ui_label(&sup, 0, sup.locale, label), 0);
+    CHECK(strcmp(label, "Fallback") == 0);
+    CHECK_EQ(f_mkdir(0, "/data/canopus/r0.mod.portable"), 0);
+    int fd = f_open(0, "/data/canopus/r0.mod.portable/i18n.bin", CANOPUS_FS_WRITE);
+    CHECK(fd >= 0);
+    CHECK_EQ(f_write(0, fd, pack, sizeof(pack)), sizeof(pack));
+    CHECK_EQ(f_close(0, fd), 0);
+    CHECK_EQ(canopus_supervisor_ui_label(&sup, 0, sup.locale, label), 0);
+    CHECK(strcmp(label, "EN") == 0);
+    CHECK_EQ(g_heap_live, 0);
+
+    const char *borrowed = canopus_i18n_tr(ctx, 0);
+    g_last_open_flags = 0;
+    CHECK_EQ(canopus_supervisor_ui_label(&sup, 0, sup.locale, label), 0);
+    CHECK(strcmp(label, "EN") == 0);
+    CHECK_EQ(g_last_open_flags, 0);
+    test_locale = "zh-Hant";
+    canopus_supervisor_refresh_locale(&sup);
+    CHECK_EQ(canopus_supervisor_ui_label(&sup, 0, sup.locale, label), 0);
+    CHECK(strcmp(label, "TW") == 0);
+    CHECK_EQ(g_heap_live, 1);
+    CHECK(borrowed == canopus_i18n_tr(ctx, 0) && strcmp(borrowed, "EN") == 0);
+    ctx->i18n->release(ctx);
+
+    /* Empty and 24-byte translations both keep the complete fallback. */
+    CHECK_EQ(canopus_ui_set_localized_entry(ctx, &entry, 1), 0);
+    CHECK_EQ(canopus_supervisor_ui_label(&sup, 0, CANOPUS_LOCALE_ZH_TW, label), 0);
+    CHECK(strcmp(label, "Fallback") == 0);
+    CHECK_EQ(canopus_supervisor_ui_label(&sup, 0, CANOPUS_LOCALE_EN_US, label), 0);
+    CHECK(strcmp(label, "Fallback") == 0);
+
+    g_last_open_flags = 0;
+    CHECK_EQ(ctx->ui->set_entry(ctx, &entry), 0);
+    CHECK_EQ(canopus_supervisor_ui_label(&sup, 0, sup.locale, label), 0);
+    CHECK(strcmp(label, "Fallback") == 0);
+    CHECK_EQ(g_last_open_flags, 0);
+    CHECK_EQ(g_heap_live, 0);
+}
+
+TEST(module_catalog_follows_active_generation_and_releases_on_cleanup)
+{
+    static const uint8_t pack[] = {
+        'C','I','1','8', 2,0,0,0, 2,0,0,0,
+        1,0,0,0, 36,0,0,0, 7,0,0,0,
+        3,0,0,0, 43,0,0,0, 5,0,0,0,
+        'Y','e','s',0,'N','o',0, 'T','W',0,'X',0
+    };
+    struct canopus_supervisor_v1 sup;
+    struct canopus_sup_platform_v1 pf = platform_with_fs;
+    pf.get_property = locale_property;
+    test_locale = "zh-Hant";
+    g_heap_live = 0;
+    setup(&sup, &pf);
+    const struct canopus_context_v1 *ctx = canopus_supervisor_context(&sup, 0);
+    CHECK_EQ(ctx->i18n->locale(ctx), CANOPUS_LOCALE_ZH_TW);
+    CHECK_EQ(g_heap_live, 0);
+    struct canopus_context_v1 old = *ctx;
+    old.struct_size = offsetof(struct canopus_context_v1, i18n);
+    CHECK(!canopus_i18n_service(&old));
+
+    CHECK_EQ(ctx->fs->write_all(ctx, "i18n.bin", pack, sizeof(pack)), sizeof(pack));
+    CHECK(ctx->i18n->load(ctx) < 0);
+    sup.modules[0].active_gen = 1;
+    CHECK_EQ(f_mkdir(0, "/data/canopus/r1.mod.portable"), 0);
+    const char *path = "/data/canopus/r1.mod.portable/i18n.bin";
+    int fd = f_open(0, path, CANOPUS_FS_WRITE);
+    CHECK(fd >= 0);
+    CHECK_EQ(f_write(0, fd, pack, sizeof(pack) - 1), sizeof(pack) - 1);
+    CHECK_EQ(f_close(0, fd), 0);
+    CHECK_EQ(ctx->i18n->load(ctx), CANOPUS_SVC_ERR_IO);
+    CHECK_EQ(g_heap_live, 0);
+
+    fd = f_open(0, path, CANOPUS_FS_WRITE);
+    CHECK(fd >= 0);
+    CHECK_EQ(f_write(0, fd, pack, sizeof(pack)), sizeof(pack));
+    CHECK_EQ(f_close(0, fd), 0);
+    g_transfer_chunk = 2;
+    CHECK(strcmp(canopus_i18n_tr(ctx, 0), "TW") == 0);
+    CHECK_EQ(g_heap_live, 1);
+    g_fail_open = 1;
+    CHECK(strcmp(ctx->i18n->tr(ctx, 1), "X") == 0);
+    CHECK_EQ(ctx->i18n->tr(ctx, 2)[0], 0);
+    g_fail_open = 0;
+    test_locale = "ja-JP";
+    CHECK_EQ(ctx->i18n->load(ctx), 0);
+    CHECK_EQ(g_heap_live, 1);
+    CHECK(strcmp(ctx->i18n->tr(ctx, 1), "No") == 0);
+    ctx->i18n->release(ctx);
+    CHECK_EQ(g_heap_live, 0);
+    CHECK(strcmp(canopus_i18n_tr(ctx, 0), "Yes") == 0);
+    canopus_supervisor_release_services(&sup, 0);
+    CHECK_EQ(g_heap_live, 0);
+}
+
 TEST(bundled_paths_resolve_for_launcher_and_ui_and_abs_private_mkdir_ensures_root)
 {
     struct canopus_supervisor_v1 sup;
@@ -3040,6 +3225,10 @@ static struct test_registry supervisor_services_tests[] = {
       ui_close_page_finishes_only_the_callers_open_page_wrapper },
     { "ui_pages_are_unsupported_without_the_manager_ui_hook",
       ui_pages_are_unsupported_without_the_manager_ui_hook_wrapper },
+    { "localized_entry_follows_manager_locale_without_replacing_borrowed_text",
+      localized_entry_follows_manager_locale_without_replacing_borrowed_text_wrapper },
+    { "module_catalog_follows_active_generation_and_releases_on_cleanup",
+      module_catalog_follows_active_generation_and_releases_on_cleanup_wrapper },
     { "bundled_paths_resolve_for_launcher_and_ui_and_abs_private_mkdir_ensures_root",
       bundled_paths_resolve_for_launcher_and_ui_and_abs_private_mkdir_ensures_root_wrapper },
 };

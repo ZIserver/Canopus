@@ -508,6 +508,79 @@ int canopus_supervisor_register_descriptor(
     return -1;
 }
 
+static char sup_ascii_lower(char c)
+{
+    return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+}
+
+static uint32_t sup_detect_locale(const struct canopus_supervisor_v1 *sup)
+{
+    char prop[32];
+    int len;
+    if (sup->platform == 0 || sup->platform->get_property == 0) {
+        return CANOPUS_LOCALE_UNKNOWN;
+    }
+    len = sup->platform->get_property(
+        sup->platform_cookie, "persist.locale", prop, sizeof(prop));
+    if (len <= 0) {
+        len = sup->platform->get_property(
+            sup->platform_cookie, "ro.system.language", prop, sizeof(prop));
+    }
+    if (len <= 0) {
+        return CANOPUS_LOCALE_UNKNOWN;
+    }
+    if (len >= 2 && sup_ascii_lower(prop[0]) == 'j' && sup_ascii_lower(prop[1]) == 'a') {
+        return CANOPUS_LOCALE_JA_JP;
+    }
+    if (len >= 2 && sup_ascii_lower(prop[0]) == 'z' && sup_ascii_lower(prop[1]) == 'h') {
+        if (len >= 5 && (prop[2] == '_' || prop[2] == '-')) {
+            char c3 = sup_ascii_lower(prop[3]);
+            char c4 = sup_ascii_lower(prop[4]);
+            if ((c3 == 't' && c4 == 'w') ||
+                (c3 == 'h' && c4 == 'k') ||
+                (c3 == 'm' && c4 == 'o')) {
+                return CANOPUS_LOCALE_ZH_TW;
+            }
+            if (len >= 7 && c3 == 'h' && c4 == 'a' &&
+                sup_ascii_lower(prop[5]) == 'n' &&
+                sup_ascii_lower(prop[6]) == 't') {
+                return CANOPUS_LOCALE_ZH_TW;
+            }
+        }
+        return CANOPUS_LOCALE_ZH_CN;
+    }
+    return CANOPUS_LOCALE_EN_US;
+}
+
+uint32_t canopus_supervisor_refresh_locale(struct canopus_supervisor_v1 *sup)
+{
+    uint32_t locale = sup_detect_locale(sup);
+    if (locale != CANOPUS_LOCALE_UNKNOWN &&
+        locale != sup->synced_locale &&
+        sup->platform->file_open != 0 &&
+        sup->platform->file_write != 0 &&
+        sup->platform->file_close != 0) {
+        int fd = sup->platform->file_open(
+            sup->platform_cookie, "/data/canopus/lang", CANOPUS_FS_WRITE);
+        if (fd >= 0) {
+            const char *tag = "en";
+            if (locale == CANOPUS_LOCALE_ZH_CN) {
+                tag = "zh";
+            } else if (locale == CANOPUS_LOCALE_ZH_TW) {
+                tag = "tw";
+            } else if (locale == CANOPUS_LOCALE_JA_JP) {
+                tag = "ja";
+            }
+            (void)sup->platform->file_write(
+                sup->platform_cookie, fd, tag, 2u);
+            (void)sup->platform->file_close(sup->platform_cookie, fd);
+            sup->synced_locale = locale;
+        }
+    }
+    sup->locale = locale;
+    return locale;
+}
+
 int canopus_supervisor_init(struct canopus_supervisor_v1 *sup,
                             uint32_t framework_revision,
                             const struct canopus_sup_platform_v1 *platform,
@@ -525,7 +598,15 @@ int canopus_supervisor_init(struct canopus_supervisor_v1 *sup,
     sup->loading_slot = -1;
     sup->last_kind = 0; /* no CPC2 response pending */
     canopus_pending_init(&sup->pending);
+    if (platform) {
+        sup->catalog_io = (struct canopus_catalog_io){
+            cookie, platform->file_open, platform->file_read, platform->file_seek, platform->file_close,
+            platform->heap_alloc ? platform->heap_alloc : platform->catalog_alloc,
+            platform->heap_release ? platform->heap_release : platform->catalog_release
+        };
+    }
     canopus_supervisor_services_bind(sup);
+    canopus_supervisor_refresh_locale(sup);
     return 0;
 }
 
@@ -1284,6 +1365,9 @@ int canopus_supervisor_handle_v2_request(struct canopus_supervisor_v1 *sup,
     canopus_snapshot_begin(&sup->snap);
     sup->pending_op = op;
     sup->selected = (int32_t)slot_arg;
+    if (req->command == CANOPUS_CMD_QUERY_DEVICE) {
+        canopus_supervisor_refresh_locale(sup);
+    }
     if (req->command != CANOPUS_CMD_QUERY_DEVICE &&
         req->command != CANOPUS_CMD_QUERY_MODULE &&
         req->command != CANOPUS_CMD_ECHO) {
@@ -1348,7 +1432,8 @@ static uint32_t render_v2_query_payload(
     const struct canopus_supervisor_v1 *sup,
     const struct canopus_proto_request_v1 *req,
     const struct canopus_proto_response_v1 *resp,
-    uint8_t out[CANOPUS_PROTO_MAX_PAYLOAD])
+    uint8_t out[CANOPUS_PROTO_MAX_PAYLOAD],
+    int over_l2)
 {
     /* Every answer to a chunk of an open stream, accepted or rejected, carries the receiver's
      * position: the sender keeps several chunks in flight and resumes a rejected or lost one from
@@ -1369,16 +1454,20 @@ static uint32_t render_v2_query_payload(
         return 4u;
     }
     if (req->command == CANOPUS_CMD_QUERY_DEVICE) {
-        canopus_memset(out, 0, CANOPUS_QUERY_DEVICE_SIZE);
+        uint32_t locale = sup->locale;
+        uint32_t record_size = over_l2
+                                   ? CANOPUS_QUERY_DEVICE_L2_SIZE
+                                   : CANOPUS_QUERY_DEVICE_SIZE;
+        canopus_memset(out, 0, record_size);
         put_wire_u32(out, 0u, CANOPUS_QUERY_DEVICE_MAGIC);
-        put_wire_u32(out, 4u, CANOPUS_QUERY_DEVICE_SIZE);
+        put_wire_u32(out, 4u, record_size);
         put_wire_u32(out, 8u, sup->framework_revision);
         put_wire_u32(out, 12u, sup->safe_mode);
         put_wire_u32(out, 16u, sup->module_count);
         put_wire_u32(out, 20u, sup->safe_mode_reason);
         put_wire_u32(out, 24u, (uint32_t)sup->error_code);
         put_wire_u32(out, 28u, sup->flags);
-        put_wire_u32(out, 32u, 0u);
+        put_wire_u32(out, 32u, locale);
         if (sup->platform != 0 && sup->platform->target_id != 0) {
             canopus_memcpy(out + 36u, sup->platform->target_id,
                 canopus_strnlen(sup->platform->target_id, 47u));
@@ -1386,7 +1475,10 @@ static uint32_t render_v2_query_payload(
         if (sup->platform != 0 && sup->platform->l2_request_slots != 0) {
             put_wire_u32(out, 84u, sup->platform->l2_request_slots(sup->platform_cookie));
         }
-        return CANOPUS_QUERY_DEVICE_SIZE;
+        if (over_l2 && sup->platform != 0 && sup->platform->l2_max_payload != 0) {
+            put_wire_u32(out, 88u, sup->platform->l2_max_payload(sup->platform_cookie));
+        }
+        return record_size;
     }
     if (req->command == CANOPUS_CMD_QUERY_MODULE &&
         sup->selected >= 0 &&
@@ -1497,7 +1589,8 @@ int32_t canopus_supervisor_device_write(struct canopus_supervisor_v1 *sup,
         magic = (uint32_t)b[0] | ((uint32_t)b[1] << 8) |
                 ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
         if (magic == CANOPUS_TRANSPORT_V2_MAGIC) {
-            if (canopus_transport_v2_decode_request(b, count, &req, &poff) != 0) {
+            if (canopus_transport_v2_decode_request(b, count, &req, &poff) != 0 ||
+                req.flags != 0u) {
                 return -1; /* malformed v2 record: reject, consume nothing */
             }
             sup->last_kind = 1;
@@ -1519,7 +1612,7 @@ int32_t canopus_supervisor_device_write(struct canopus_supervisor_v1 *sup,
                                                 (const char *)(b + poff));
             }
             response_payload_len = render_v2_query_payload(
-                sup, &req, &resp, response_payload);
+                sup, &req, &resp, response_payload, 0);
             resp.payload_size = response_payload_len;
             sup->v2_response_len = (uint32_t)canopus_transport_v2_encode_response(
                 &resp, magic,
@@ -1603,7 +1696,8 @@ int32_t canopus_supervisor_handle_l2_packet(struct canopus_supervisor_v1 *sup,
         return -1;
     }
 
-    if (canopus_transport_v2_decode_request(l2_payload, l2_payload_len, &req, &poff) != 0) {
+    if (canopus_transport_v2_decode_request_max(
+            l2_payload, l2_payload_len, CANOPUS_L2_MAX_PAYLOAD, &req, &poff) != 0) {
         return -1;
     }
 
@@ -1611,11 +1705,22 @@ int32_t canopus_supervisor_handle_l2_packet(struct canopus_supervisor_v1 *sup,
      * slot, status snapshot, error code or last_kind is touched. */
     if (req.command == CANOPUS_CMD_CONNECT_SEND || req.command == CANOPUS_CMD_CONNECT_LISTEN) {
         uint8_t status;
-        canopus_proto_response_init(&resp, req.request_id,
-            canopus_supervisor_connect_request(&req, l2_payload + poff, &status), 1u);
+        uint32_t result;
+        if (req.command == CANOPUS_CMD_CONNECT_LISTEN && req.flags != 0u) {
+            return -1;
+        }
+        result = canopus_supervisor_connect_request(&req, l2_payload + poff, &status);
+        if (req.command == CANOPUS_CMD_CONNECT_SEND &&
+            (req.flags & CANOPUS_TRANSPORT_V2_FLAG_NO_REPLY) != 0u) {
+            return 0;
+        }
+        canopus_proto_response_init(&resp, req.request_id, result, 1u);
         enc_len = canopus_transport_v2_encode_response(&resp, req.command, &status, 1u,
                                                        resp_buf, resp_cap);
         return enc_len < 0 ? -1 : (int32_t)enc_len;
+    }
+    if (req.flags != 0u) {
+        return -1;
     }
 
     sup->last_kind = 1;
@@ -1625,7 +1730,7 @@ int32_t canopus_supervisor_handle_l2_packet(struct canopus_supervisor_v1 *sup,
         return -1;
     }
 
-    response_payload_len = render_v2_query_payload(sup, &req, &resp, response_payload);
+    response_payload_len = render_v2_query_payload(sup, &req, &resp, response_payload, 1);
     resp.payload_size = response_payload_len;
 
     enc_len = canopus_transport_v2_encode_response(

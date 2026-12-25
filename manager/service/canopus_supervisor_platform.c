@@ -1661,6 +1661,17 @@ static void sup_heap_release(void *cookie, void *ptr)
 #else
 #define SUP_HEAP_ALLOC 0
 #define SUP_HEAP_RELEASE 0
+static void *sup_catalog_alloc(void *cookie, uint32_t size)
+{
+    (void)cookie;
+    return canopus_fw_mm_memalign_default(4u, size);
+}
+
+static void sup_catalog_release(void *cookie, void *p)
+{
+    (void)cookie;
+    canopus_fw_mm_free_default(p);
+}
 #endif
 
 #ifdef CANOPUS_SUP_HEADLESS
@@ -2288,4 +2299,14 @@ const struct canopus_sup_platform_v1 canopus_sup_platform = {
     SUP_VIBRATE_PRESET,
     SUP_FINISH_INSTALLER,
     SUP_QUICKAPP_ROUTE,
+#if !defined(CANOPUS_SUP_HEAP_MALLOC) || !defined(CANOPUS_SUP_HEAP_FREE)
+    sup_catalog_alloc, sup_catalog_release,
+#else
+    0, 0,
+#endif
+#if CANOPUS_SUP_HAS_L2
+    sup_l2_max_payload,
+#else
+    0, /* l2_max_payload */
+#endif
 };

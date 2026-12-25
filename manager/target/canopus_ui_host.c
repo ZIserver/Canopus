@@ -71,6 +71,8 @@
 #define HOST_LABEL_LINE_CHARS 18u
 #endif /* CANOPUS_MGR_BAND11 */
 #define HOST_ROW_HEIGHT 96
+#define HOST_ROW_TEXT_INSET 8u
+#define HOST_STYLE_PAD_LEFT 18u
 #define HOST_SIZE_CONTENT UINT32_C(0x200007D1) /* LV_SIZE_CONTENT */
 #define HOST_ROW_GAP 8
 #define HOST_BAR_HEIGHT 12
@@ -152,6 +154,20 @@ static void host_align_to(void *object, void *base, uint32_t align,
 #endif /* CANOPUS_MGR_BAND11 */
 }
 
+#if defined(FW_UI_OBJECT_SCROLL_TO) || defined(FW_UI_OBJECT_SCROLL_TO_Y)
+#define HOST_HAS_SCROLL_TO_Y 1
+static void host_scroll_to_y(void *object, int32_t y)
+{
+#ifdef FW_UI_OBJECT_SCROLL_TO
+    ((void (*)(void *, int32_t, int32_t, uint32_t))(uintptr_t)
+         FW_UI_OBJECT_SCROLL_TO)(object, 0, y, 0u);
+#else
+    ((void (*)(void *, int32_t, uint32_t))(uintptr_t)
+         FW_UI_OBJECT_SCROLL_TO_Y)(object, y, 0u);
+#endif
+}
+#endif
+
 static void host_add_event(void *object, void (*callback)(void *),
                            uint32_t code, void *user_data)
 {
@@ -164,13 +180,8 @@ static void host_add_event(void *object, void (*callback)(void *),
 #endif /* CANOPUS_MGR_BAND11 */
 }
 
-/* Stock prefab content (the row's title/description labels, the trailing
-   element) and synthesized labels are separate native objects. Band 11
-   delivers a native event only to the object the finger landed on, so a hit
-   on the row's text would never reach a thunk bound to the row container
-   alone. Listen on those hit targets too; the dispatcher accepts exactly
-   this set. A duplicate registration would double every event, so an object
-   already in the set is never registered twice. */
+/* Stock and synthesized labels can receive a tap without the row receiving
+   it. Register each such target once, including lazily created labels. */
 static void host_hit_add(struct canopus_ui_host_node *slot,
                          void (*callback)(void *), void *object)
 {
@@ -1040,6 +1051,18 @@ static void host_content_normalize(void *object)
     (void)object;
 #endif
 }
+/* A status row is information, not a control: the stock row would draw it as a tappable card.
+ * Only the card's fill (and border where this family has one) is removed; its padding and
+ * label layout stay the stock ones. A style that paints the row (background, filled or tonal
+ * variant) is applied afterwards by host_style and brings the card back. */
+static void host_row_plain(void *object)
+{
+    if (object == NULL) return;
+    host_style_property(object, 29u, 0u);
+#ifndef CANOPUS_MGR_BAND11
+    host_style_property(object, 48u, 0u);
+#endif
+}
 static void host_style(void *object, const struct canopus_ui_style_v1 *s,
                         const struct canopus_ui_visual_v1 *v, int overall_opacity)
 {
@@ -1136,7 +1159,7 @@ static int32_t host_validate(const struct canopus_ui_snapshot_v1 *s)
              s->layouts[i].padding_top != 0 || s->layouts[i].padding_bottom != 0))
             return CANOPUS_UI_ERR_UNSUPPORTED;
         if (s->layouts[i].grow != 0 || s->layouts[i].shrink != 1) return CANOPUS_UI_ERR_UNSUPPORTED;
-#ifndef FW_UI_OBJECT_SCROLL_TO_Y
+#ifndef HOST_HAS_SCROLL_TO_Y
         if (v->scroll_y != 0) return CANOPUS_UI_ERR_UNSUPPORTED;
 #endif
     }
@@ -1181,6 +1204,11 @@ static int32_t host_create_node(struct canopus_ui_host_node *slot, void *parent,
         if (object != NULL) {
             ((void *(*)(void *,const void *,const char *,const char *,int32_t,uint8_t,uint8_t))(uintptr_t)FW_LVX_LIST_ITEM_ADD_CONTENT)(object,NULL,primary,secondary,0,(node->flags & (CANOPUS_UI_NODE_FLAG_CHECKED|CANOPUS_UI_NODE_FLAG_SELECTED)) != 0,trailing);
             slot->event_object = kind == HOST_ROW_SWITCH ? *(void **)((uint8_t *)object + FW_LVX_LIST_TRAILING_OFFSET) : object;
+#ifndef CANOPUS_MGR_REDMI_WATCH
+            /* Only a row with a trailing mark keeps its text left; the stock item centres a
+             * row without one, and a left padding would push that text off centre. */
+            if (trailing != 0u) host_style_property(object, HOST_STYLE_PAD_LEFT, HOST_ROW_TEXT_INSET);
+#endif
             /* The stock item keeps 32-bit object pointers at fixed fields (four
                bytes apart); keep them so the row thunk can listen on every
                hit target. A 32-bit read is the pointer itself on target and an
@@ -1189,7 +1217,12 @@ static int32_t host_create_node(struct canopus_ui_host_node *slot, void *parent,
             slot->hit_extra[0] = (void *)(uintptr_t)*(const uint32_t *)((const uint8_t *)object + FW_LVX_LIST_PRIMARY_OFFSET);
             slot->hit_extra[1] = (void *)(uintptr_t)*(const uint32_t *)((const uint8_t *)object + FW_LVX_LIST_SECONDARY_OFFSET);
 #endif
+            /* Band 11 sends separate clicks to the forward indicator and the
+               row for one tap. The row owns activation. A switch already uses
+               the trailing object as its value-change target above. */
+#ifdef CANOPUS_MGR_REDMI_WATCH
             slot->hit_extra[2] = *(void **)((uint8_t *)object + FW_LVX_LIST_TRAILING_OFFSET);
+#endif
         }
 #endif
     } else {
@@ -1218,6 +1251,7 @@ static int32_t host_create_node(struct canopus_ui_host_node *slot, void *parent,
 #endif
     }
     if (object == NULL) return CANOPUS_UI_ERR_BACKEND;
+    if (node->type == CANOPUS_UI_NODE_STATUS_ROW) host_row_plain(object);
     slot->object = object;
     if (slot->event_object == NULL) slot->event_object = object;
     slot->type = node->type; slot->kind = kind;
@@ -1555,7 +1589,9 @@ static int32_t host_apply(void *cookie, const struct canopus_ui_snapshot_v1 *sna
                     host_hit_add(slot,host_row_events[map[i]],(void *)(uintptr_t)*(const uint32_t *)((const uint8_t *)slot->object + FW_LVX_LIST_PRIMARY_OFFSET));
                     host_hit_add(slot,host_row_events[map[i]],(void *)(uintptr_t)*(const uint32_t *)((const uint8_t *)slot->object + FW_LVX_LIST_SECONDARY_OFFSET));
 #endif
+#ifdef CANOPUS_MGR_REDMI_WATCH
                     host_hit_add(slot,host_row_events[map[i]],*(void **)((uint8_t *)slot->object + FW_LVX_LIST_TRAILING_OFFSET));
+#endif
 #endif
                 }
             } else if (n->type == CANOPUS_UI_NODE_IMAGE) {
@@ -1630,7 +1666,7 @@ publish_node:
         slot->visible = (uint8_t)show; slot->dirty = 0;
         slot->binding.generation = snapshot->generation; slot->binding.key = n->key; slot->binding.event_id = n->event_id;
     }
-#ifdef FW_UI_OBJECT_SCROLL_TO_Y
+#ifdef HOST_HAS_SCROLL_TO_Y
     /* Position only after every child and native extent marker is published;
      * native scroll_to updates layout and clamps against those child bounds. */
     for (i = 0; i < snapshot->node_count; i++) {
@@ -1642,12 +1678,10 @@ publish_node:
             ((v->flags & CANOPUS_UI_VISUAL_FLAG_VIRTUAL_CONTENT &&
               (old == NULL || previous->visuals[oi].scroll_y != v->scroll_y)) ||
              (n->type == CANOPUS_UI_NODE_NAVIGATION_PAGE && fresh[i])))
-            ((void (*)(void *,int32_t,uint32_t))(uintptr_t)FW_UI_OBJECT_SCROLL_TO_Y)(view->nodes[map[i]].object,v->scroll_y,0);
+            host_scroll_to_y(view->nodes[map[i]].object, v->scroll_y);
     }
-#endif
-#ifdef FW_UI_OBJECT_SCROLL_TO_Y
     if (content_candidate != NULL && !(snapshot->visuals[0].flags & CANOPUS_UI_VISUAL_FLAG_VIRTUAL_CONTENT))
-        ((void (*)(void *,int32_t,uint32_t))(uintptr_t)FW_UI_OBJECT_SCROLL_TO_Y)(view->content_root,retained_scroll,0u);
+        host_scroll_to_y(view->content_root, retained_scroll);
 #else
     (void)retained_scroll;
 #endif
@@ -1676,7 +1710,7 @@ const struct canopus_ui_backend_v1 canopus_ui_host_backend = {
     sizeof(struct canopus_ui_backend_v1),CANOPUS_UI_ABI_MAJOR,CANOPUS_UI_ABI_MINOR,
     CANOPUS_UI_CAP_EXTENDED_COMPONENTS|CANOPUS_UI_CAP_STYLE|CANOPUS_UI_CAP_LAYOUT|CANOPUS_UI_CAP_VALUES|
     CANOPUS_UI_CAP_NAVIGATION_HEADER|CANOPUS_UI_CAP_IMAGE|CANOPUS_UI_CAP_PROGRESS|CANOPUS_UI_CAP_VISUAL|
-    CANOPUS_UI_CAP_VIRTUAL_CONTENT|HOST_INPUT_CAPS|HOST_IMAGE_FIT_CAPS|HOST_FONT_CAPS,host_apply,host_control
+    CANOPUS_UI_CAP_VIRTUAL_CONTENT|CANOPUS_UI_CAP_TEXT_FLOW|HOST_INPUT_CAPS|HOST_IMAGE_FIT_CAPS|HOST_FONT_CAPS,host_apply,host_control
 };
 void canopus_ui_host_attach(struct canopus_ui_host_view *view, void *root, void *page,
                             const struct canopus_ui_host_hooks *hooks, uint32_t flags)

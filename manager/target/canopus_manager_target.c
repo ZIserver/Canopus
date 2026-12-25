@@ -41,6 +41,7 @@
 #include "canopus_ui_host.h"
 #include "canopus_memory.h"
 #include "canopus_supervisor.h"
+#include "canopus_i18n.h"
 #include "canopus_supervisor_platform.h"
 
 #define CANOPUS_TARGET_MANAGER_PAGES 3u /* OVERVIEW, MODULES/DEVICE_INFO, DETAIL */
@@ -486,6 +487,7 @@ static int target_refresh_model(void)
     manager_model.error_code = device.error_code;
     manager_model.supervisor_flags = device.flags;
     manager_model.reported_module_count = device.module_count;
+    manager_model.locale = device.locale;
     manager_model.module_query_error = 0;
     manager_model.module_query_error_slot = 0u;
     manager_model.module_count = 0u;
@@ -517,13 +519,6 @@ static int target_refresh_model(void)
         module.version = source.version;
         module.activation_error = source.activation_error;
         module.slot = slot;
-        {
-            struct canopus_ui_entry_v1 entry;
-            if (canopus_supervisor_ui_entry(canopus_supervisor_get(), slot, &entry) == 0) {
-                module.has_ui = 1u;
-                canopus_memcpy(module.ui_label, entry.label, sizeof(module.ui_label));
-            }
-        }
         module.risk = source.lifecycle_class == CANOPUS_LIFECYCLE_REMOVABLE ?
             CANOPUS_MANAGER_RISK_MODERATE :
             CANOPUS_MANAGER_RISK_RESIDENT_CRITICAL;
@@ -608,6 +603,9 @@ static int target_select_page_view(
         if (selected >= manager_model.module_count) {
             return -1;
         }
+        struct canopus_manager_module_v1 *module = &manager_model.modules[selected];
+        module->has_ui = canopus_supervisor_ui_label(canopus_supervisor_get(), module->slot,
+                                                      manager_model.locale, module->ui_label) == 0;
         return canopus_manager_goto(&manager_model,
                                     CANOPUS_MANAGER_VIEW_MODULE_DETAIL,
                                     selected);
@@ -866,6 +864,7 @@ static int manager_page_on_create(struct canopus_target_page *page,
     rc = canopus_manager_native_init(&context->native, &manager_model,
                                      &canopus_ui_host_backend, &context->view);
     if (rc != CANOPUS_UI_OK) {
+        if (!manager_active_pages) canopus_i18n_release(&canopus_supervisor_get()->catalog_io);
         canopus_ui_host_detach(&context->view);
         return -1;
     }
@@ -944,6 +943,7 @@ static int manager_page_on_destroy(struct canopus_target_page *page)
     canopus_ui_host_detach(&context->view);
     canopus_memset(&context->native, 0, sizeof(context->native));
     if (manager_active_pages == 0u && manager_session_ready) {
+        canopus_i18n_release(&canopus_supervisor_get()->catalog_io);
         if (manager_client.fd >= 0) {
             (void)canopus_client_close(&manager_client);
         }
@@ -1033,6 +1033,7 @@ static void module_page_release_ui(struct canopus_target_module_page *page, int 
         page->ui = NULL;
     }
     if (mode != MODULE_UI_PAUSE) canopus_ui_host_detach(&page->view);
+    if (mode == MODULE_UI_CLOSE && ctx && ctx->i18n) ctx->i18n->release(ctx);
 }
 
 static void module_page_drop_ui(struct canopus_target_module_page *page)
@@ -1189,7 +1190,9 @@ static uint16_t module_page_back_completed_phase(void)
 {
     if (strings_differ(CANOPUS_TARGET_ID, "xiaomi-band-11-4.100.155") == 0 ||
         strings_differ(CANOPUS_TARGET_ID, "xiaomi-band-11-4.100.179") == 0 ||
-        strings_differ(CANOPUS_TARGET_ID, "xiaomi-band-11-4.100.188") == 0) {
+        strings_differ(CANOPUS_TARGET_ID, "xiaomi-band-11-4.100.188") == 0 ||
+        strings_differ(CANOPUS_TARGET_ID, "xiaomi-band-11-4.100.211") == 0 ||
+        strings_differ(CANOPUS_TARGET_ID, "xiaomi-band-11-4.100.230") == 0) {
         return UINT16_C(0x48);
     }
     if (strings_differ(CANOPUS_TARGET_ID, "xiaomi-band-10-pro-3.101.043") == 0) {

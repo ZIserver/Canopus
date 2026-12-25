@@ -84,6 +84,8 @@ def bundle_resources(output, sources):
         if 'manager_icon.bin' in resources and resources['manager_icon.bin'] != icon:
             raise ValueError('manager icon differs between installer targets')
         resources['manager_icon.bin'] = icon
+    import build_i18n_pack
+    resources['canopus_i18n.bin'] = build_i18n_pack.build_pack_bytes()
     resources.update(generate_installer_ui_assets.generate_assets('narrow'))
     out = Path(output)
     out.mkdir(parents=True, exist_ok=True)
