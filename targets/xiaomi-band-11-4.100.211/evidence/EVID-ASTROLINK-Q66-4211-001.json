@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "evidence_id": "EVID-ASTROLINK-Q66-4211-001",
+  "target_id": "xiaomi-band-11-4.100.211",
+  "question": "Is the CANDIDATE l2cap_register_psm_handler record at 0xc871388 the reviewed LE PSM registration handler?",
+  "verdict": "STATIC_RECOVERED",
+  "created": "2026-12-27T03:20:00Z",
+  "source": "Upstream leset0ng/astrolink commit 2fa87d1 (2026-12-25), docs/target-211-recovery.md, audit against the exact .211 vela_ap.bin Hex-Rays decompilation",
+  "findings": [
+    "The function appends the registration node (a3) to the list at (*dword_200BE970)+16 through l2cap_queue_push (0x0c8712de).",
+    "It reads transport *(uint8_t*)(a3+6), accepts transport {2,3}, and for LE transport 3 restricts PSM to 0x80..=0xff.",
+    "It checks registration uniqueness with l2cap_find_le_psm (0x0c86cf74).",
+    "It allocates 8 bytes with bt_alloc (0x0c351724) and invokes the callback (*(fn*)a3)(9, buffer), COC_EVENT_PSM_REGISTERED=9."
+  ],
+  "result": {
+    "entry_address": "0xc871388",
+    "callable_address": "0xc871389",
+    "status": "STATIC_RECOVERED",
+    "proof_static": "recovered",
+    "proof_device": "not_probed",
+    "policy": "restricted",
+    "approval_state": "PENDING"
+  },
+  "limits": "Static audit only. Upstream recorded device validation of the .211 astrolink port; this record carries no device proof and approval stays PENDING."
+}
