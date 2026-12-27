@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.060.private_abi.adapter_state_word",
+  "target_id": "xiaomi-band-10-pro-4.103.060",
+  "name": "adapter_state_word",
+  "kind": "global",
+  "instruction_set": "n/a",
+  "prototype": "uint8_t adapter_state_word",
+  "calling_convention": "arm-aapcs",
+  "contexts": {
+    "allowed": [
+      "target-private"
+    ],
+    "blocking": true
+  },
+  "ownership": {
+    "argument": "ADAPTER_STATE_WORD = 0x2013DBE8; ADAPTER_READY_STATE = 4. Both come from the producer, not from a consumer."
+  },
+  "proof": {
+    "static": "candidate",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "CANDIDATE",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "b9506f022a33fc54cc62af0458ae7f130e7b84f9e800d3e41279ac5c52cffa2f",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.060 image/IDB compared with xiaomi-band-10-pro-3.101.043: no unique global candidate."
+  },
+  "notes": "no unique global candidate. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target."
+}

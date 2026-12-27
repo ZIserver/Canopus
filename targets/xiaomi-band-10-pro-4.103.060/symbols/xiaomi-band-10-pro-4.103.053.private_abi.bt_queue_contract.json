@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.060.private_abi.bt_queue_contract",
+  "target_id": "xiaomi-band-10-pro-4.103.060",
+  "name": "bt_queue_contract",
+  "kind": "layout",
+  "instruction_set": "n/a",
+  "prototype": "void bt_queue_external(void *owner, void *tag, handler_t handler, void *arg, uint8_t flag)",
+  "contexts": {
+    "allowed": [
+      "target-private"
+    ],
+    "blocking": true
+  },
+  "ownership": {
+    "argument": "Deferred-work posting, measured from 0xC7EB9CC (115 call sites). The queue is a firmware singleton: page list at dword_2013BD70, lock at dword_2013BD80, wake at dword_2013BD84, drained by the Bluelet FSM task (0xC7EB038). Each 408-byte page holds 20 five-word slots; a post stores owner at slot+8, arg at slot+12, tag at slot+16, handler at slot+20 and the flag byte at slot+24, marks the page in use and wakes the queue. The handler is called as handler(owner, event, arg). When the lock is still null the call does NOT queue: it logs [FSM][After0000,External][fi:%p,ev:%d,arg:%p] and calls handler(0, 221, arg) synchronously, so event 221 means \"ran inline\". The poster allocates arg and the handler frees it."
+  },
+  "proof": {
+    "static": "candidate",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "CANDIDATE",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "b9506f022a33fc54cc62af0458ae7f130e7b84f9e800d3e41279ac5c52cffa2f",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.060 image/IDB compared with xiaomi-band-10-pro-3.101.043: no candidate from the matcher."
+  },
+  "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. A module may use this instead of capturing the uv loop: it runs inside the firmware, the handler runs on the Bluelet FSM task, and it receives back whatever owner token the poster passed. It cannot create its own queue, and it must expect the synchronous 221 path if it posts before the stack is up. Consequence: ADAPTER_LOOP and uv_close stop being needed for p67."
+}

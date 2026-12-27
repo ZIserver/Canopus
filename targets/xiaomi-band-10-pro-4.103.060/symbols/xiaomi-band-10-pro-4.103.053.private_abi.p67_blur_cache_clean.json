@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.060.private_abi.p67_blur_cache_clean",
+  "target_id": "xiaomi-band-10-pro-4.103.060",
+  "name": "p67_blur_cache_clean",
+  "kind": "function",
+  "instruction_set": "thumb",
+  "calling_convention": "arm-aapcs",
+  "prototype": "int(uint32_t id, void *address, uint32_t length)",
+  "contexts": {
+    "allowed": [
+      "ui-owner-thread"
+    ],
+    "blocking": false
+  },
+  "ownership": {
+    "argument": "Dcache id1 clean; module supplies dsb/isb barriers. Audited HAL uses whole-cache command for large lengths; provider cleans before large-range invalidation to preserve unrelated CPU writes. Runtime coherency NOT_PROBED.",
+    "return_value": "Dcache id1 clean; module supplies dsb/isb barriers. Audited HAL uses whole-cache command for large lengths; provider cleans before large-range invalidation to preserve unrelated CPU writes. Runtime coherency NOT_PROBED."
+  },
+  "proof": {
+    "static": "candidate",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "CANDIDATE",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "b9506f022a33fc54cc62af0458ae7f130e7b84f9e800d3e41279ac5c52cffa2f",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.060 image/IDB compared with xiaomi-band-10-pro-3.101.043: no candidate from the matcher."
+  },
+  "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. Dcache id1 clean; module supplies dsb/isb barriers. Audited HAL uses whole-cache command for large lengths; provider cleans before large-range invalidation to preserve unrelated CPU writes. Runtime coherency NOT_PROBED. Experimental static blur: NOT_PROBED; no public approval or verifier bypass."
+}

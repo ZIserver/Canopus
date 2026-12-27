@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.060.private_abi.p67_battery_image_dsc_init",
+  "target_id": "xiaomi-band-10-pro-4.103.060",
+  "name": "p67_battery_image_dsc_init",
+  "kind": "function",
+  "instruction_set": "thumb",
+  "entry_address": "0xc195f14",
+  "calling_convention": "arm-aapcs",
+  "prototype": "void (void *descriptor)",
+  "contexts": {
+    "allowed": [
+      "ui-owner-thread"
+    ],
+    "blocking": false
+  },
+  "ownership": {
+    "argument": "Writable module-owned 112-byte lv_draw_image_dsc_t scratch descriptor; never a firmware-owned descriptor.",
+    "return_value": "No ownership transfer; initialized descriptor is passed synchronously to native image task submission."
+  },
+  "side_effects": [
+    "Initializes the caller-owned 112-byte native image draw descriptor"
+  ],
+  "proof": {
+    "static": "recovered",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "STATIC_RECOVERED",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "b9506f022a33fc54cc62af0458ae7f130e7b84f9e800d3e41279ac5c52cffa2f",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.060 image/IDB compared with xiaomi-band-10-pro-3.101.043: identical pseudocode but no caller or positional support."
+  },
+  "notes": "identical pseudocode but no caller or positional support. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. 112-byte descriptor, source at +28, scale at +48/+52, pivot at +64/+68. Set source only to validated module-owned immutable ARGB8888 battery draw buffer. No public or hardware approval.",
+  "callable_address": "0xc195f15"
+}

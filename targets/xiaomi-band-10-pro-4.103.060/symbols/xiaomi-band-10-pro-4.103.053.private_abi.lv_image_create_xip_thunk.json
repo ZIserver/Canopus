@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.060.private_abi.lv_image_create_xip_thunk",
+  "target_id": "xiaomi-band-10-pro-4.103.060",
+  "name": "lv_image_create_xip_thunk",
+  "kind": "function",
+  "instruction_set": "thumb",
+  "entry_address": "0xc595e50",
+  "calling_convention": "arm-aapcs",
+  "contexts": {
+    "allowed": [
+      "target-private-ui-owner"
+    ],
+    "blocking": true
+  },
+  "ownership": {
+    "argument": "Borrowed live parent in r0, or NULL to create a screen; optional initialization-options byte pointer in r1. NULL options use native defaults. Non-NULL options are read synchronously; do not pass an invalid pointer.",
+    "return_value": "Native LVGL image owned by its parent/display object tree; use the native object lifecycle. The wrapper does not check allocation failure before initialization."
+  },
+  "side_effects": [
+    "allocates_native_image_object",
+    "registers_child_or_screen",
+    "initializes_native_class_and_optional_theme"
+  ],
+  "proof": {
+    "static": "recovered",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "STATIC_RECOVERED",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "b9506f022a33fc54cc62af0458ae7f130e7b84f9e800d3e41279ac5c52cffa2f",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.060 image/IDB compared with xiaomi-band-10-pro-3.101.043: identical pseudocode but no caller or positional support."
+  },
+  "notes": "identical pseudocode but no caller or positional support. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. Exact Resource Hook battery/calendar identity only. Audited ABI: void *(void *parent, const uint8_t *init_options); r2/r3 unused. No prototype field or new callable wrapper is exported. Preserve the second-argument contract instead of inheriting the canonical record's one-argument prototype. Restricted STATIC_RECOVERED/PENDING, device not_probed. No additional target, address range or transitive callee is authorized.",
+  "callable_address": "0xc595e51"
+}

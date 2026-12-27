@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.060.system.system_get_state",
+  "target_id": "xiaomi-band-10-pro-4.103.060",
+  "name": "system_get_state",
+  "kind": "function",
+  "instruction_set": "thumb",
+  "entry_address": "0xca4ee20",
+  "prototype": "uint32_t *(uint32_t out[2], int state_id)",
+  "calling_convention": "arm-aapcs",
+  "contexts": {
+    "allowed": [
+      "ui-owner-thread"
+    ],
+    "blocking": false
+  },
+  "proof": {
+    "static": "recovered",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "STATIC_RECOVERED",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "b9506f022a33fc54cc62af0458ae7f130e7b84f9e800d3e41279ac5c52cffa2f",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.060 image/IDB compared with xiaomi-band-10-pro-3.101.043: body differs (instruction fingerprint and pseudocode)."
+  },
+  "notes": "body differs (instruction fingerprint and pseudocode). Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. system_all_state getter (get_connect_state/get_switch_state/...): zeroes out[0..1] then stores the state byte. id 1 is the MiWear connection (0 not reported, 1 down, 2 up). Spins forever (Band 10 Pro) or panics (Band 11) when system_init_state has not run, so the state pointer must be checked first. Supervisor platform hardware service; static evidence only, device NOT_PROBED.",
+  "callable_address": "0xca4ee21"
+}

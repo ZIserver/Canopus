@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.060.private_abi.uv__get_loop",
+  "target_id": "xiaomi-band-10-pro-4.103.060",
+  "name": "uv__get_loop",
+  "kind": "function",
+  "instruction_set": "thumb",
+  "entry_address": "0xc27b8c0",
+  "prototype": "uv_loop_t *uv__get_loop(void)",
+  "contexts": {
+    "allowed": [
+      "target-private"
+    ],
+    "blocking": true
+  },
+  "ownership": {
+    "argument": "Returns the calling thread's default loop, creating it at task-info +136 on first use. A module that can call this needs no NuttX structure walk at all, which is why this target's dispatch should bind it instead of re-deriving the q66 chain."
+  },
+  "proof": {
+    "static": "recovered",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "STATIC_RECOVERED",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "b9506f022a33fc54cc62af0458ae7f130e7b84f9e800d3e41279ac5c52cffa2f",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.060 image/IDB compared with xiaomi-band-10-pro-3.101.043: body differs (instruction fingerprint and pseudocode)."
+  },
+  "notes": "body differs (instruction fingerprint and pseudocode). Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. The lazy-create path is also the proof that the loop lives inside the TLS block rather than in a uv_key-indexed state array.",
+  "calling_convention": "arm-aapcs",
+  "callable_address": "0xc27b8c1"
+}

@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.060.private_abi.files_getfilep",
+  "target_id": "xiaomi-band-10-pro-4.103.060",
+  "name": "files_getfilep",
+  "kind": "function",
+  "instruction_set": "thumb",
+  "prototype": "struct file *files_getfilep(struct filelist *list, int fd)",
+  "calling_convention": "arm-aapcs",
+  "contexts": {
+    "allowed": [
+      "target-private"
+    ],
+    "blocking": true
+  },
+  "ownership": {
+    "argument": "Astrolink calls this as F_FILES_GETFILEP(filelist, fd) while walking tasks in nxsched_foreach. The list it receives is the group-embedded one at GROUP_FILELIST, which on this image is a {u8 rows; row-pointer array at +4} structure."
+  },
+  "proof": {
+    "static": "candidate",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "CANDIDATE",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "b9506f022a33fc54cc62af0458ae7f130e7b84f9e800d3e41279ac5c52cffa2f",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.060 image/IDB compared with xiaomi-band-10-pro-3.101.043: no candidate from the matcher."
+  },
+  "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. Astrolink calls this as F_FILES_GETFILEP(filelist, fd) while walking tasks in nxsched_foreach. The list it receives is the group-embedded one at GROUP_FILELIST, which on this image is a {u8 rows; row-pointer array at +4} structure."
+}

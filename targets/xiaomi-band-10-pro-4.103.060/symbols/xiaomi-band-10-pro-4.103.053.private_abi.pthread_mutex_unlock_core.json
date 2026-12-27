@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.060.private_abi.pthread_mutex_unlock_core",
+  "target_id": "xiaomi-band-10-pro-4.103.060",
+  "name": "pthread_mutex_unlock_core",
+  "kind": "function",
+  "instruction_set": "thumb",
+  "entry_address": "0xca5cc38",
+  "prototype": "int pthread_mutex_unlock_core(pthread_mutex_t *mutex)",
+  "calling_convention": "arm-aapcs",
+  "contexts": {
+    "allowed": [
+      "target-private"
+    ],
+    "blocking": true
+  },
+  "ownership": {
+    "argument": "Composition route for uv_mutex_unlock: call this with the uv mutex, which is a plain pthread_mutex_t on p67."
+  },
+  "proof": {
+    "static": "recovered",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "STATIC_RECOVERED",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "b9506f022a33fc54cc62af0458ae7f130e7b84f9e800d3e41279ac5c52cffa2f",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.060 image/IDB compared with xiaomi-band-10-pro-3.101.043: body differs (instruction fingerprint and pseudocode)."
+  },
+  "notes": "body differs (instruction fingerprint and pseudocode). Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. Composition route for uv_mutex_unlock: call this with the uv mutex, which is a plain pthread_mutex_t on p67.",
+  "callable_address": "0xca5cc39"
+}

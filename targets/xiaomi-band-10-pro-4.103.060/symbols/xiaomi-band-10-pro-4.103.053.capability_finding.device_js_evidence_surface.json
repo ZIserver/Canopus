@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "symbol_id": "xiaomi-band-10-pro-4.103.060.capability_finding.device_js_evidence_surface",
+  "target_id": "xiaomi-band-10-pro-4.103.060",
+  "name": "device_js_evidence_surface",
+  "kind": "finding",
+  "instruction_set": "n/a",
+  "prototype": "",
+  "contexts": {
+    "allowed": [
+      "target-private"
+    ],
+    "blocking": true
+  },
+  "ownership": {
+    "argument": "How the QuickJS heap and the qjs builtin behave on a Mirage p67 device, recorded because the JS object layout evidence has to be taken at runtime: the heap is in PSRAM at 0x3C000000, not in the 0x20000000 RAM, so a snapshot of RAM alone shows nothing. A staged script run as `qjs /data/<name>.js &` with a tight `do{}while(1)` keeps the heap alive and does starve NSH (miragectl sh then times out) without blocking QMP memory reads."
+  },
+  "proof": {
+    "static": "candidate",
+    "device": "not_probed",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ]
+  },
+  "policy": "restricted",
+  "status": "CANDIDATE",
+  "approval_state": "PENDING",
+  "provenance": {
+    "firmware_sha256": "b9506f022a33fc54cc62af0458ae7f130e7b84f9e800d3e41279ac5c52cffa2f",
+    "evidence_ids": [
+      "EVID-PORT-P67-4103053-001"
+    ],
+    "source": "Exact xiaomi-band-10-pro-4.103.060 image/IDB compared with xiaomi-band-10-pro-3.101.043: no candidate from the matcher."
+  },
+  "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. Evidence-surface note for the JS object question, not an address. The class-id hop (data pointer -> JSArrayBuffer -> JSObject.u.array_buffer -> class id at object+6) was not completed in that session, and no pointer to the flash name blob exists at runtime either, so the descriptor-name route does not work on this build."
+}
