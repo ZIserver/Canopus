@@ -556,8 +556,8 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "bt_alloc",
         kind: "function",
-        entry: 0xc9c5644usize,
-        callable: 0xc9c5645usize,
+        entry: 0xcbba01cusize,
+        callable: 0xcbba01dusize,
         status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "void *(uint32_t)",
@@ -583,9 +583,9 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "bt_free",
         kind: "function",
-        entry: 0xc271610usize,
-        callable: 0xc271611usize,
-        status: "CANDIDATE",
+        entry: 0xcbba02cusize,
+        callable: 0xcbba02dusize,
+        status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "int(void *)",
     },
@@ -682,18 +682,18 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "feature_register_feature",
         kind: "function",
-        entry: 0xc95f648usize,
-        callable: 0xc95f649usize,
-        status: "CANDIDATE",
+        entry: 0xc3a126cusize,
+        callable: 0xc3a126dusize,
+        status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "int feature_register_feature(void *registry, const void *description)",
     },
     TargetPrivateSymbolRecord {
         name: "ferry_application_vtable",
         kind: "global",
-        entry: 0x2cda7c80usize,
-        callable: 0x2cda7c80usize,
-        status: "CANDIDATE",
+        entry: 0x2cdb9388usize,
+        callable: 0x2cdb9388usize,
+        status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "const void *ferry_application_vtable[50]",
     },
@@ -736,9 +736,9 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "file_write",
         kind: "function",
-        entry: 0xcb765c8usize,
-        callable: 0xcb765c9usize,
-        status: "CANDIDATE",
+        entry: 0xca46454usize,
+        callable: 0xca46455usize,
+        status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "ssize_t file_write(struct file *file, const void *bytes, size_t length)",
     },
@@ -754,9 +754,9 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "files_getfilep",
         kind: "function",
-        entry: 0xc1ba058usize,
-        callable: 0xc1ba059usize,
-        status: "CANDIDATE",
+        entry: 0xca12754usize,
+        callable: 0xca12755usize,
+        status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "struct file *files_getfilep(struct filelist *list, int fd)",
     },
@@ -817,18 +817,18 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "fs_getfilep",
         kind: "function",
-        entry: 0xca12b50usize,
-        callable: 0xca12b51usize,
-        status: "CANDIDATE",
+        entry: 0xca12a78usize,
+        callable: 0xca12a79usize,
+        status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "int fs_getfilep(int fd, struct file **filep)",
     },
     TargetPrivateSymbolRecord {
         name: "fs_putfilep",
         kind: "function",
-        entry: 0xc5eb214usize,
-        callable: 0xc5eb215usize,
-        status: "CANDIDATE",
+        entry: 0xca12b50usize,
+        callable: 0xca12b51usize,
+        status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "int fs_putfilep(struct file *file)",
     },
@@ -1105,9 +1105,9 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "nxsched_foreach",
         kind: "function",
-        entry: 0xc9b7048usize,
-        callable: 0xc9b7049usize,
-        status: "CANDIDATE",
+        entry: 0xca6a834usize,
+        callable: 0xca6a835usize,
+        status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "void nxsched_foreach(void (*worker)(void *tcb, void *arg), void *arg)",
     },
@@ -1222,9 +1222,9 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "pipe_file_operations",
         kind: "global",
-        entry: 0x2ccbe5a4usize,
-        callable: 0x2ccbe5a4usize,
-        status: "CANDIDATE",
+        entry: 0x2ce2a3c4usize,
+        callable: 0x2ce2a3c4usize,
+        status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "struct file_operations",
     },
@@ -1384,9 +1384,9 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "uv__tls_key",
         kind: "global",
-        entry: 0x201033acusize,
-        callable: 0x201033acusize,
-        status: "CANDIDATE",
+        entry: 0x201015f8usize,
+        callable: 0x201015f8usize,
+        status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "pthread_key_t",
     },
@@ -1402,9 +1402,9 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "uv_close",
         kind: "function",
-        entry: 0xc535e84usize,
-        callable: 0xc535e85usize,
-        status: "CANDIDATE",
+        entry: 0xc2786c8usize,
+        callable: 0xc2786c9usize,
+        status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "void uv_close(void *handle, void (*close_callback)(void *handle))",
     },
@@ -1420,9 +1420,9 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "uv_mutex_init",
         kind: "function",
-        entry: 0xc1f3ed0usize,
-        callable: 0xc1f3ed1usize,
-        status: "CANDIDATE",
+        entry: 0xc279ad8usize,
+        callable: 0xc279ad9usize,
+        status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "int uv_mutex_init(void *mutex)",
     },
@@ -1852,14 +1852,14 @@ pub const BT_ADAPTER_ENABLE_ENTRY: usize = 0xc34ae54usize;
 pub const BT_ADAPTER_ENABLE_CALLABLE: usize = 0xc34ae55usize;
 pub const BT_ADAPTER_SET_SCAN_MODE_ENTRY: usize = 0xc436510usize;
 pub const BT_ADAPTER_SET_SCAN_MODE_CALLABLE: usize = 0xc436511usize;
-pub const BT_ALLOC_ENTRY: usize = 0xc9c5644usize;
-pub const BT_ALLOC_CALLABLE: usize = 0xc9c5645usize;
+pub const BT_ALLOC_ENTRY: usize = 0xcbba01cusize;
+pub const BT_ALLOC_CALLABLE: usize = 0xcbba01dusize;
 pub const BT_BUFFER_NEW_ENTRY: usize = 0xc714388usize;
 pub const BT_BUFFER_NEW_CALLABLE: usize = 0xc714389usize;
 pub const BT_DISCOVERY_STOP_ENTRY: usize = 0xc34acbcusize;
 pub const BT_DISCOVERY_STOP_CALLABLE: usize = 0xc34acbdusize;
-pub const BT_FREE_ENTRY: usize = 0xc271610usize;
-pub const BT_FREE_CALLABLE: usize = 0xc271611usize;
+pub const BT_FREE_ENTRY: usize = 0xcbba02cusize;
+pub const BT_FREE_CALLABLE: usize = 0xcbba02dusize;
 pub const BT_L2CAP_OWNER_ENTRY: usize = 0x2014f524usize;
 pub const BT_L2CAP_SUBMIT_CID_ENTRY: usize = 0xca79fb8usize;
 pub const BT_L2CAP_SUBMIT_CID_CALLABLE: usize = 0xca79fb9usize;
@@ -1879,21 +1879,21 @@ pub const CALENDAR_FONT_DAY_ENTRY: usize = 0xc909348usize;
 pub const CALENDAR_FONT_DAY_CALLABLE: usize = 0xc909349usize;
 pub const CALENDAR_TEXT_COLOR_ENTRY: usize = 0xc595c20usize;
 pub const CALENDAR_TEXT_COLOR_CALLABLE: usize = 0xc595c21usize;
-pub const FEATURE_REGISTER_FEATURE_ENTRY: usize = 0xc95f648usize;
-pub const FEATURE_REGISTER_FEATURE_CALLABLE: usize = 0xc95f649usize;
-pub const FERRY_APPLICATION_VTABLE_ENTRY: usize = 0x2cda7c80usize;
+pub const FEATURE_REGISTER_FEATURE_ENTRY: usize = 0xc3a126cusize;
+pub const FEATURE_REGISTER_FEATURE_CALLABLE: usize = 0xc3a126dusize;
+pub const FERRY_APPLICATION_VTABLE_ENTRY: usize = 0x2cdb9388usize;
 pub const FERRY_FRAMEWORK_INSTANCE_ENTRY: usize = 0x20108f8cusize;
 pub const FERRY_FRAMEWORK_VTABLE_ENTRY: usize = 0x2cda8cd8usize;
 pub const FILE_CLOSE_ENTRY: usize = 0xca29d50usize;
 pub const FILE_CLOSE_CALLABLE: usize = 0xca29d51usize;
 pub const FILE_DUP3_ENTRY: usize = 0xca29e0cusize;
 pub const FILE_DUP3_CALLABLE: usize = 0xca29e0dusize;
-pub const FILE_WRITE_ENTRY: usize = 0xcb765c8usize;
-pub const FILE_WRITE_CALLABLE: usize = 0xcb765c9usize;
+pub const FILE_WRITE_ENTRY: usize = 0xca46454usize;
+pub const FILE_WRITE_CALLABLE: usize = 0xca46455usize;
 pub const FILE_WRITEV_ENTRY: usize = 0xc8be2causize;
 pub const FILE_WRITEV_CALLABLE: usize = 0xc8be2cbusize;
-pub const FILES_GETFILEP_ENTRY: usize = 0xc1ba058usize;
-pub const FILES_GETFILEP_CALLABLE: usize = 0xc1ba059usize;
+pub const FILES_GETFILEP_ENTRY: usize = 0xca12754usize;
+pub const FILES_GETFILEP_CALLABLE: usize = 0xca12755usize;
 pub const FONT_RELOAD_CACHE_ACQUIRE_ENTRY: usize = 0xc171b4cusize;
 pub const FONT_RELOAD_CACHE_ACQUIRE_CALLABLE: usize = 0xc171b4dusize;
 pub const FONT_RELOAD_CACHE_ACQUIRE_OR_CREATE_ENTRY: usize = 0xc171bc0usize;
@@ -1906,10 +1906,10 @@ pub const FONT_RELOAD_LV_FREE_ENTRY: usize = 0xcb256fausize;
 pub const FONT_RELOAD_LV_FREE_CALLABLE: usize = 0xcb256fbusize;
 pub const FONT_RELOAD_LV_MALLOC_ENTRY: usize = 0xc287554usize;
 pub const FONT_RELOAD_LV_MALLOC_CALLABLE: usize = 0xc287555usize;
-pub const FS_GETFILEP_ENTRY: usize = 0xca12b50usize;
-pub const FS_GETFILEP_CALLABLE: usize = 0xca12b51usize;
-pub const FS_PUTFILEP_ENTRY: usize = 0xc5eb214usize;
-pub const FS_PUTFILEP_CALLABLE: usize = 0xc5eb215usize;
+pub const FS_GETFILEP_ENTRY: usize = 0xca12a78usize;
+pub const FS_GETFILEP_CALLABLE: usize = 0xca12a79usize;
+pub const FS_PUTFILEP_ENTRY: usize = 0xca12b50usize;
+pub const FS_PUTFILEP_CALLABLE: usize = 0xca12b51usize;
 pub const GAP_CLIENT_INSTANCE_ENTRY: usize = 0x200fdfa4usize;
 pub const GAP_SCAN_START_IMPL_ENTRY: usize = 0xc350878usize;
 pub const GAP_SCAN_START_IMPL_CALLABLE: usize = 0xc350879usize;
@@ -1969,8 +1969,8 @@ pub const NOTIFICATIONS_SCROLL_ENTRY: usize = 0xc47611ausize;
 pub const NOTIFICATIONS_SCROLL_CALLABLE: usize = 0xc47611busize;
 pub const NX_PIPE_ENTRY: usize = 0xc60caccusize;
 pub const NX_PIPE_CALLABLE: usize = 0xc60cacdusize;
-pub const NXSCHED_FOREACH_ENTRY: usize = 0xc9b7048usize;
-pub const NXSCHED_FOREACH_CALLABLE: usize = 0xc9b7049usize;
+pub const NXSCHED_FOREACH_ENTRY: usize = 0xca6a834usize;
+pub const NXSCHED_FOREACH_CALLABLE: usize = 0xca6a835usize;
 pub const NXSCHED_GET_TCB_ENTRY: usize = 0xcb29724usize;
 pub const NXSCHED_GET_TCB_CALLABLE: usize = 0xcb29725usize;
 pub const P67_BATTERY_CHILD_COUNT_ENTRY: usize = 0xc596660usize;
@@ -1995,7 +1995,7 @@ pub const P67_BLUR_PM_STAY_ENTRY: usize = 0xca45378usize;
 pub const P67_BLUR_PM_STAY_CALLABLE: usize = 0xca45379usize;
 pub const P67_BLUR_STYLE_GET_ENTRY: usize = 0xc596100usize;
 pub const P67_BLUR_STYLE_GET_CALLABLE: usize = 0xc596101usize;
-pub const PIPE_FILE_OPERATIONS_ENTRY: usize = 0x2ccbe5a4usize;
+pub const PIPE_FILE_OPERATIONS_ENTRY: usize = 0x2ce2a3c4usize;
 pub const PTHREAD_MUTEX_UNLOCK_CORE_ENTRY: usize = 0xca5cc38usize;
 pub const PTHREAD_MUTEX_UNLOCK_CORE_CALLABLE: usize = 0xca5cc39usize;
 pub const QJS_CALL_ENTRY: usize = 0xc25ca18usize;
@@ -2030,15 +2030,15 @@ pub const SDP_COMMIT_ENTRY: usize = 0xc28bdf0usize;
 pub const SDP_COMMIT_CALLABLE: usize = 0xc28bdf1usize;
 pub const UV_GET_LOOP_ENTRY: usize = 0xc27b8c0usize;
 pub const UV_GET_LOOP_CALLABLE: usize = 0xc27b8c1usize;
-pub const UV_TLS_KEY_ENTRY: usize = 0x201033acusize;
+pub const UV_TLS_KEY_ENTRY: usize = 0x201015f8usize;
 pub const UV_ASYNC_INIT_ENTRY: usize = 0xc27eb30usize;
 pub const UV_ASYNC_INIT_CALLABLE: usize = 0xc27eb31usize;
-pub const UV_CLOSE_ENTRY: usize = 0xc535e84usize;
-pub const UV_CLOSE_CALLABLE: usize = 0xc535e85usize;
+pub const UV_CLOSE_ENTRY: usize = 0xc2786c8usize;
+pub const UV_CLOSE_CALLABLE: usize = 0xc2786c9usize;
 pub const UV_LOOP_INIT_ENTRY: usize = 0xc34a368usize;
 pub const UV_LOOP_INIT_CALLABLE: usize = 0xc34a369usize;
-pub const UV_MUTEX_INIT_ENTRY: usize = 0xc1f3ed0usize;
-pub const UV_MUTEX_INIT_CALLABLE: usize = 0xc1f3ed1usize;
+pub const UV_MUTEX_INIT_ENTRY: usize = 0xc279ad8usize;
+pub const UV_MUTEX_INIT_CALLABLE: usize = 0xc279ad9usize;
 pub const UV_MUTEX_LOCK_ENTRY: usize = 0xc279bb4usize;
 pub const UV_MUTEX_LOCK_CALLABLE: usize = 0xc279bb5usize;
 pub const UV_MUTEX_UNLOCK_ENTRY: usize = 0xc279bd0usize;

@@ -17,24 +17,25 @@
     "argument": "Astrolink calls this as F_FILES_GETFILEP(filelist, fd) while walking tasks in nxsched_foreach. The list it receives is the group-embedded one at GROUP_FILELIST, which on this image is a {u8 rows; row-pointer array at +4} structure."
   },
   "proof": {
-    "static": "candidate",
+    "static": "recovered",
     "device": "not_probed",
     "evidence_ids": [
       "EVID-PORT-P67-4103053-001"
     ]
   },
   "policy": "restricted",
-  "status": "CANDIDATE",
+  "status": "STATIC_RECOVERED",
   "approval_state": "PENDING",
   "provenance": {
     "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
     "evidence_ids": [
       "EVID-PORT-P67-4103053-001",
-      "EVID-PORT-4103053-OS4-001"
+      "EVID-PORT-4103053-OS4-001",
+      "EVID-PORT-4103053-OS4-002"
     ],
     "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: no candidate from the matcher."
   },
   "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. Astrolink calls this as F_FILES_GETFILEP(filelist, fd) while walking tasks in nxsched_foreach. The list it receives is the group-embedded one at GROUP_FILELIST, which on this image is a {u8 rows; row-pointer array at +4} structure.",
-  "entry_address": "0xc1b9e98",
-  "callable_address": "0xc1b9e99"
+  "entry_address": "0xca0efbc",
+  "callable_address": "0xca0efbd"
 }

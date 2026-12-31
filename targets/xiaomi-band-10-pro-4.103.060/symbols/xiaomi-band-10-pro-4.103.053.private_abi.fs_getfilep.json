@@ -17,24 +17,25 @@
     "argument": "Astrolink calls this as F_FS_GETFILEP(fd, &file) to obtain a reference to the loop's pipe write end from its own task group."
   },
   "proof": {
-    "static": "candidate",
+    "static": "recovered",
     "device": "not_probed",
     "evidence_ids": [
       "EVID-PORT-P67-4103053-001"
     ]
   },
   "policy": "restricted",
-  "status": "CANDIDATE",
+  "status": "STATIC_RECOVERED",
   "approval_state": "PENDING",
   "provenance": {
     "firmware_sha256": "b9506f022a33fc54cc62af0458ae7f130e7b84f9e800d3e41279ac5c52cffa2f",
     "evidence_ids": [
       "EVID-PORT-P67-4103053-001",
-      "EVID-FW-MATCH-4103053-TO-4103060-002"
+      "EVID-FW-MATCH-4103053-TO-4103060-002",
+      "EVID-FW-MATCH-4103053-TO-4103060-003"
     ],
     "source": "Exact xiaomi-band-10-pro-4.103.060 image/IDB compared with xiaomi-band-10-pro-3.101.043: no candidate from the matcher."
   },
   "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. Astrolink calls this as F_FS_GETFILEP(fd, &file) to obtain a reference to the loop's pipe write end from its own task group.",
-  "entry_address": "0xca12b50",
-  "callable_address": "0xca12b51"
+  "entry_address": "0xca12a78",
+  "callable_address": "0xca12a79"
 }

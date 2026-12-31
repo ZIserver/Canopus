@@ -7,14 +7,14 @@
   "instruction_set": "n/a",
   "prototype": "struct file_operations",
   "proof": {
-    "static": "candidate",
+    "static": "recovered",
     "device": "not_probed",
     "evidence_ids": [
       "EVID-PORT-P67-4103053-001"
     ]
   },
   "policy": "restricted",
-  "status": "CANDIDATE",
+  "status": "STATIC_RECOVERED",
   "provenance": {
     "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
     "evidence_ids": [
@@ -25,5 +25,5 @@
   },
   "approval_state": "PENDING",
   "notes": "no unique global candidate. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target.",
-  "entry_address": "0x2ccbe5a4"
+  "entry_address": "0x2ce257b4"
 }

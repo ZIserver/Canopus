@@ -4,7 +4,7 @@
  * firmware : 4.103.060 (CONBINE_LTALM078_T4.103.060)
  * sha256   : b9506f022a33fc54cc62af0458ae7f130e7b84f9e800d3e41279ac5c52cffa2f
  * revision : 1
- * input_digest: 9681f03e63519af2
+ * input_digest: 554c5406d57764f6
  */
 #ifndef CANOPUS_VENEER_XIAOMI_BAND_10_PRO_4_103_060_H
 #define CANOPUS_VENEER_XIAOMI_BAND_10_PRO_4_103_060_H

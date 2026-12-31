@@ -16,14 +16,14 @@
     "argument": "Stock process-lifetime MiWear generic GAP client. Getter0xC70B180 loads this word; initialization0xC70B058 stores adapter and assigns business loop with0xC3AF26C,which stores client+56."
   },
   "proof": {
-    "static": "candidate",
+    "static": "recovered",
     "device": "not_probed",
     "evidence_ids": [
       "EVID-PORT-P67-4103053-001"
     ]
   },
   "policy": "restricted",
-  "status": "CANDIDATE",
+  "status": "STATIC_RECOVERED",
   "approval_state": "PENDING",
   "provenance": {
     "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",

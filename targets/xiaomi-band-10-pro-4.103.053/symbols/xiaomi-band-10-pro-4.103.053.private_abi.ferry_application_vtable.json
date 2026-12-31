@@ -16,14 +16,14 @@
     "argument": "Copy52 words including two prefix words at0x2CDA7C78; only replace primary RAM vptr. Secondary dispatchers stay untouched. Native object size480; init(ctx,options,loop) creates runtime+100 and returns1."
   },
   "proof": {
-    "static": "candidate",
+    "static": "recovered",
     "device": "not_probed",
     "evidence_ids": [
       "EVID-PORT-P67-4103053-001"
     ]
   },
   "policy": "restricted",
-  "status": "CANDIDATE",
+  "status": "STATIC_RECOVERED",
   "approval_state": "PENDING",
   "provenance": {
     "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
@@ -34,5 +34,5 @@
     "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: no unique global candidate."
   },
   "notes": "no unique global candidate. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target.",
-  "entry_address": "0x2cda7c80"
+  "entry_address": "0x2cdb4b88"
 }
