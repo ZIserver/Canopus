@@ -52,8 +52,8 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "bt_adapter_get_state",
         kind: "function",
-        entry: 0xc34aec8usize,
-        callable: 0xc34aec9usize,
+        entry: 0xc34ad0cusize,
+        callable: 0xc34ad0dusize,
         status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "int32(void *)",
@@ -61,8 +61,8 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "bt_adapter_register",
         kind: "function",
-        entry: 0xc81634eusize,
-        callable: 0xc81634fusize,
+        entry: 0xc34abd0usize,
+        callable: 0xc34abd1usize,
         status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "int32(void *, const uint32_t *)",
@@ -163,7 +163,7 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
         entry: 0xc9a90c4usize,
         callable: 0xc9a90c5usize,
         status: "STATIC_RECOVERED",
-        policy: "restricted",
+        policy: "native-full-trust",
         prototype: "int(int)",
     },
     TargetPrivateSymbolRecord {
@@ -442,7 +442,7 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
         entry: 0xc13fc14usize,
         callable: 0xc13fc15usize,
         status: "STATIC_RECOVERED",
-        policy: "restricted",
+        policy: "native-full-trust",
         prototype: "int32(int, const void *, uint32_t)",
     },
     TargetPrivateSymbolRecord {
@@ -518,6 +518,24 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
         prototype: "void(void *object, unsigned int flags)",
     },
     TargetPrivateSymbolRecord {
+        name: "ble_advertising_start",
+        kind: "function",
+        entry: 0xc3502b8usize,
+        callable: 0xc3502b9usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "void *ble_advertising_start(void *adapter, const void *params28, const void *data, uint32_t length, const void *scan_response, uint16_t response_length, const void *callbacks)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "ble_scan_stop",
+        kind: "function",
+        entry: 0xc350750usize,
+        callable: 0xc350751usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "int ble_scan_stop(void *adapter, void *scan)",
+    },
+    TargetPrivateSymbolRecord {
         name: "bt_adapter_enable",
         kind: "function",
         entry: 0xc34ac94usize,
@@ -538,8 +556,8 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "bt_alloc",
         kind: "function",
-        entry: 0xc2799f4usize,
-        callable: 0xc2799f5usize,
+        entry: 0xc9c1eacusize,
+        callable: 0xc9c1eadusize,
         status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "void *(uint32_t)",
@@ -565,11 +583,20 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "bt_free",
         kind: "function",
-        entry: 0xca2d00cusize,
-        callable: 0xca2d00dusize,
-        status: "STATIC_RECOVERED",
+        entry: 0xc271450usize,
+        callable: 0xc271451usize,
+        status: "CANDIDATE",
         policy: "restricted",
         prototype: "int(void *)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "bt_l2cap_owner",
+        kind: "global",
+        entry: 0x2014f524usize,
+        callable: 0x2014f524usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "void *",
     },
     TargetPrivateSymbolRecord {
         name: "bt_l2cap_submit_cid",
@@ -590,6 +617,15 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
         prototype: "int bt_le_start_advertising(int flags)",
     },
     TargetPrivateSymbolRecord {
+        name: "bt_queue_external",
+        kind: "function",
+        entry: 0xcb609e4usize,
+        callable: 0xcb609e5usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "int(void *, void *, void *, void *, uint8_t)",
+    },
+    TargetPrivateSymbolRecord {
         name: "bt_queue_free",
         kind: "function",
         entry: 0xc698768usize,
@@ -597,6 +633,15 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
         status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "int(void *)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "bt_sal_le_stop_advertising",
+        kind: "function",
+        entry: 0xc35037cusize,
+        callable: 0xc35037dusize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "int bt_sal_le_stop_advertising(int adapter, int adv_handle)",
     },
     TargetPrivateSymbolRecord {
         name: "bt_timer_cancel",
@@ -635,10 +680,46 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
         prototype: "void (uint32_t obj, uint32_t color, uint32_t selector)",
     },
     TargetPrivateSymbolRecord {
+        name: "feature_register_feature",
+        kind: "function",
+        entry: 0xc95bef0usize,
+        callable: 0xc95bef1usize,
+        status: "CANDIDATE",
+        policy: "restricted",
+        prototype: "int feature_register_feature(void *registry, const void *description)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "ferry_application_vtable",
+        kind: "global",
+        entry: 0x2cda7c80usize,
+        callable: 0x2cda7c80usize,
+        status: "CANDIDATE",
+        policy: "restricted",
+        prototype: "const void *ferry_application_vtable[50]",
+    },
+    TargetPrivateSymbolRecord {
+        name: "ferry_framework_instance",
+        kind: "global",
+        entry: 0x20108f2cusize,
+        callable: 0x20108f2cusize,
+        status: "CANDIDATE",
+        policy: "restricted",
+        prototype: "void *ferry_framework_instance",
+    },
+    TargetPrivateSymbolRecord {
+        name: "ferry_framework_vtable",
+        kind: "global",
+        entry: 0x2cda8cd8usize,
+        callable: 0x2cda8cd8usize,
+        status: "CANDIDATE",
+        policy: "restricted",
+        prototype: "const void *ferry_framework_vtable[13]",
+    },
+    TargetPrivateSymbolRecord {
         name: "file_close",
         kind: "function",
-        entry: 0xc2c9424usize,
-        callable: 0xc2c9425usize,
+        entry: 0xca265b8usize,
+        callable: 0xca265b9usize,
         status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "int file_close(FAR struct file *file)",
@@ -646,8 +727,8 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "file_dup3",
         kind: "function",
-        entry: 0xc66a6c4usize,
-        callable: 0xc66a6c5usize,
+        entry: 0xca26674usize,
+        callable: 0xca26675usize,
         status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "int file_dup3(struct file *source, struct file *target, int flags)",
@@ -655,9 +736,9 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "file_write",
         kind: "function",
-        entry: 0xc85ecd4usize,
-        callable: 0xc85ecd5usize,
-        status: "STATIC_RECOVERED",
+        entry: 0xcb724e8usize,
+        callable: 0xcb724e9usize,
+        status: "CANDIDATE",
         policy: "restricted",
         prototype: "ssize_t file_write(struct file *file, const void *bytes, size_t length)",
     },
@@ -669,6 +750,15 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
         status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "int file_writev(struct file *file, struct iovec *iov)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "files_getfilep",
+        kind: "function",
+        entry: 0xc1b9e98usize,
+        callable: 0xc1b9e99usize,
+        status: "CANDIDATE",
+        policy: "restricted",
+        prototype: "struct file *files_getfilep(struct filelist *list, int fd)",
     },
     TargetPrivateSymbolRecord {
         name: "font_reload_cache_acquire",
@@ -725,6 +815,42 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
         prototype: "void *(uint32_t size)",
     },
     TargetPrivateSymbolRecord {
+        name: "fs_getfilep",
+        kind: "function",
+        entry: 0xca0f3b8usize,
+        callable: 0xca0f3b9usize,
+        status: "CANDIDATE",
+        policy: "restricted",
+        prototype: "int fs_getfilep(int fd, struct file **filep)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "fs_putfilep",
+        kind: "function",
+        entry: 0xc5eaa5cusize,
+        callable: 0xc5eaa5dusize,
+        status: "CANDIDATE",
+        policy: "restricted",
+        prototype: "int fs_putfilep(struct file *file)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "gap_client_instance",
+        kind: "global",
+        entry: 0x200fdf24usize,
+        callable: 0x200fdf24usize,
+        status: "CANDIDATE",
+        policy: "restricted",
+        prototype: "void *",
+    },
+    TargetPrivateSymbolRecord {
+        name: "gap_scan_start_impl",
+        kind: "function",
+        entry: 0xc3506b8usize,
+        callable: 0xc3506b9usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "void *gap_scan_start_impl(int adapter, const void *params, const int *block, const void *callbacks)",
+    },
+    TargetPrivateSymbolRecord {
         name: "js_new_atom_len",
         kind: "function",
         entry: 0xc232edcusize,
@@ -770,13 +896,94 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
         prototype: "int(void *timer, void (*callback)(void *), uint64_t timeout, uint64_t repeat)",
     },
     TargetPrivateSymbolRecord {
+        name: "l2cap_accept_handler",
+        kind: "function",
+        entry: 0xcb768a8usize,
+        callable: 0xcb768a9usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "int l2cap_accept_handler(void *owner, uint32_t event, void *request)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "l2cap_connect_handler",
+        kind: "function",
+        entry: 0xcb75ba8usize,
+        callable: 0xcb75ba9usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "int l2cap_connect_handler(void *owner, uint32_t event, void *request)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "l2cap_credit_queue_flush",
+        kind: "function",
+        entry: 0xcb75d68usize,
+        callable: 0xcb75d69usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "int l2cap_credit_queue_flush(void *stock, void *channel)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "l2cap_disconnect_channel",
+        kind: "function",
+        entry: 0xcb74af0usize,
+        callable: 0xcb74af1usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "int l2cap_disconnect_channel(void *channel)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "l2cap_find_channel",
+        kind: "function",
+        entry: 0xcb744f0usize,
+        callable: 0xcb744f1usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "void *l2cap_find_channel(void *key, uint16_t cid)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "l2cap_find_le_psm",
+        kind: "function",
+        entry: 0xcb73660usize,
+        callable: 0xcb73661usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "void *l2cap_find_le_psm(uint16_t psm, int kind)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "l2cap_le_connection_response",
+        kind: "function",
+        entry: 0xcb766c4usize,
+        callable: 0xcb766c5usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "int l2cap_le_connection_response(void *channel, void *peer, int id, int result, int credits, int mtu, int mps)",
+    },
+    TargetPrivateSymbolRecord {
         name: "l2cap_queue_push",
         kind: "function",
-        entry: 0xca87d4cusize,
-        callable: 0xca87d4dusize,
+        entry: 0xcb5fc0cusize,
+        callable: 0xcb5fc0dusize,
         status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "int l2cap_queue_push(void *queue, void *node)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "l2cap_register_psm_handler",
+        kind: "function",
+        entry: 0xcb74674usize,
+        callable: 0xcb74675usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "int l2cap_register_psm_handler(void *owner, uint32_t event, void *entry)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "l2cap_send_handler",
+        kind: "function",
+        entry: 0xcb75e00usize,
+        callable: 0xcb75e01usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "int l2cap_send_handler(void *owner, uint32_t event, void *request)",
     },
     TargetPrivateSymbolRecord {
         name: "l2cap_stock_alloc",
@@ -790,11 +997,20 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "l2cap_teardown_channel",
         kind: "function",
-        entry: 0xc3d1fd4usize,
-        callable: 0xc3d1fd5usize,
+        entry: 0xcb751d0usize,
+        callable: 0xcb751d1usize,
         status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "int l2cap_teardown_channel(void *channel,uint16_t reason)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "l2cap_unregister_psm_handler",
+        kind: "function",
+        entry: 0xcb77228usize,
+        callable: 0xcb77229usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "int l2cap_unregister_psm_handler(void *owner, uint32_t event, void *entry)",
     },
     TargetPrivateSymbolRecord {
         name: "launcher_parent",
@@ -885,6 +1101,15 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
         status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "int nx_pipe(int *fds, size_t bufsize, int flags)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "nxsched_foreach",
+        kind: "function",
+        entry: 0xc9b38b0usize,
+        callable: 0xc9b38b1usize,
+        status: "CANDIDATE",
+        policy: "restricted",
+        prototype: "void nxsched_foreach(void (*worker)(void *tcb, void *arg), void *arg)",
     },
     TargetPrivateSymbolRecord {
         name: "nxsched_get_tcb",
@@ -995,6 +1220,15 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
         prototype: "uint32_t(void *obj, uint32_t selector, uint32_t prop)",
     },
     TargetPrivateSymbolRecord {
+        name: "pipe_file_operations",
+        kind: "global",
+        entry: 0x2ccbe5a4usize,
+        callable: 0x2ccbe5a4usize,
+        status: "CANDIDATE",
+        policy: "restricted",
+        prototype: "struct file_operations",
+    },
+    TargetPrivateSymbolRecord {
         name: "pthread_mutex_unlock_core",
         kind: "function",
         entry: 0xca5cc38usize,
@@ -1004,10 +1238,28 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
         prototype: "int pthread_mutex_unlock_core(pthread_mutex_t *mutex)",
     },
     TargetPrivateSymbolRecord {
+        name: "qjs_call",
+        kind: "function",
+        entry: 0xc25c858usize,
+        callable: 0xc25c859usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "JSValue qjs_call(JSContext *ctx, JSValue func, JSValue this_obj, int argc, const JSValue *argv)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "qjs_define_property_value_str",
+        kind: "function",
+        entry: 0xc232f28usize,
+        callable: 0xc232f29usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "int qjs_define_property_value_str(void *ctx, uint64_t object, const char *name, uint64_t value, int flags)",
+    },
+    TargetPrivateSymbolRecord {
         name: "qjs_free_cstring",
         kind: "function",
-        entry: 0xc1b1c74usize,
-        callable: 0xc1b1c75usize,
+        entry: 0xc215034usize,
+        callable: 0xc215035usize,
         status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "void qjs_free_cstring(JSContext *ctx, const char *str)",
@@ -1015,26 +1267,71 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "qjs_free_value",
         kind: "function",
-        entry: 0xc4f993cusize,
-        callable: 0xc4f993dusize,
+        entry: 0xc214a60usize,
+        callable: 0xc214a61usize,
         status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "void qjs_free_value(JSContext *ctx, JSValue value)",
     },
     TargetPrivateSymbolRecord {
+        name: "qjs_get_array_buffer",
+        kind: "function",
+        entry: 0xc2703ecusize,
+        callable: 0xc2703edusize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "const uint8_t *qjs_get_array_buffer(void *ctx,size_t *length,uint64_t value)",
+    },
+    TargetPrivateSymbolRecord {
         name: "qjs_get_exception",
         kind: "function",
-        entry: 0xc840bd8usize,
-        callable: 0xc840bd9usize,
+        entry: 0xc21a388usize,
+        callable: 0xc21a389usize,
         status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "JSValue qjs_get_exception(JSContext *ctx)",
     },
     TargetPrivateSymbolRecord {
+        name: "qjs_get_typed_array_buffer",
+        kind: "function",
+        entry: 0xc27044cusize,
+        callable: 0xc27044dusize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "uint64_t qjs_get_typed_array_buffer(void *ctx,uint64_t value,size_t *offset,size_t *length,size_t *element_size)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "qjs_is_function",
+        kind: "function",
+        entry: 0xc21a3b0usize,
+        callable: 0xc21a3b1usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "int qjs_is_function(JSContext *ctx, JSValue value)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "qjs_new_array_buffer_copy",
+        kind: "function",
+        entry: 0xc270294usize,
+        callable: 0xc270295usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "uint64_t qjs_new_array_buffer_copy(void *ctx,const uint8_t *bytes,size_t length)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "qjs_new_c_function2",
+        kind: "function",
+        entry: 0xc242ea4usize,
+        callable: 0xc242ea5usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "JSValue qjs_new_c_function2(JSContext *ctx, void *fn, const char *name, int len, int nargs, int cproto)",
+    },
+    TargetPrivateSymbolRecord {
         name: "qjs_new_object",
         kind: "function",
-        entry: 0xc979dc8usize,
-        callable: 0xc979dc9usize,
+        entry: 0xc23efc4usize,
+        callable: 0xc23efc5usize,
         status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "JSValue qjs_new_object(JSContext *ctx)",
@@ -1042,11 +1339,20 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "qjs_new_string_len",
         kind: "function",
-        entry: 0xc1aa764usize,
-        callable: 0xc1aa765usize,
+        entry: 0xc2310e4usize,
+        callable: 0xc2310e5usize,
         status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "uint64_t qjs_new_string_len(void *ctx,const uint8_t *bytes,size_t length)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "qjs_to_cstring_len2",
+        kind: "function",
+        entry: 0xc230ba0usize,
+        callable: 0xc230ba1usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "const char *qjs_to_cstring_len2(void *ctx, size_t *length, uint64_t value, int cesu8)",
     },
     TargetPrivateSymbolRecord {
         name: "register_inode",
@@ -1076,6 +1382,33 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
         prototype: "uv_loop_t *uv__get_loop(void)",
     },
     TargetPrivateSymbolRecord {
+        name: "uv__tls_key",
+        kind: "global",
+        entry: 0x201033acusize,
+        callable: 0x201033acusize,
+        status: "CANDIDATE",
+        policy: "restricted",
+        prototype: "pthread_key_t",
+    },
+    TargetPrivateSymbolRecord {
+        name: "uv_async_init",
+        kind: "function",
+        entry: 0xc27e970usize,
+        callable: 0xc27e971usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "int uv_async_init(uv_loop_t *loop, uv_async_t *handle, uv_async_cb cb)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "uv_close",
+        kind: "function",
+        entry: 0xc535c7cusize,
+        callable: 0xc535c7dusize,
+        status: "CANDIDATE",
+        policy: "restricted",
+        prototype: "void uv_close(void *handle, void (*close_callback)(void *handle))",
+    },
+    TargetPrivateSymbolRecord {
         name: "uv_loop_init",
         kind: "function",
         entry: 0xc34a368usize,
@@ -1087,11 +1420,29 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "uv_mutex_init",
         kind: "function",
-        entry: 0xc279918usize,
-        callable: 0xc279919usize,
-        status: "STATIC_RECOVERED",
+        entry: 0xc1f3d10usize,
+        callable: 0xc1f3d11usize,
+        status: "CANDIDATE",
         policy: "restricted",
         prototype: "int uv_mutex_init(void *mutex)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "uv_mutex_lock",
+        kind: "function",
+        entry: 0xc2799f4usize,
+        callable: 0xc2799f5usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "void uv_mutex_lock(void *mutex)",
+    },
+    TargetPrivateSymbolRecord {
+        name: "uv_mutex_unlock",
+        kind: "function",
+        entry: 0xc279a10usize,
+        callable: 0xc279a11usize,
+        status: "STATIC_RECOVERED",
+        policy: "restricted",
+        prototype: "void uv_mutex_unlock(void *mutex)",
     },
     TargetPrivateSymbolRecord {
         name: "lvx_label_create",
@@ -1389,10 +1740,10 @@ pub const BT_ADAPTER_GET_INSTANCE_ENTRY: usize = 0xc14b6d8usize;
 pub const BT_ADAPTER_GET_INSTANCE_CALLABLE: usize = 0xc14b6d9usize;
 pub const BT_ADAPTER_GET_SCAN_MODE_ENTRY: usize = 0xca38cbeusize;
 pub const BT_ADAPTER_GET_SCAN_MODE_CALLABLE: usize = 0xca38cbfusize;
-pub const BT_ADAPTER_GET_STATE_ENTRY: usize = 0xc34aec8usize;
-pub const BT_ADAPTER_GET_STATE_CALLABLE: usize = 0xc34aec9usize;
-pub const BT_ADAPTER_REGISTER_ENTRY: usize = 0xc81634eusize;
-pub const BT_ADAPTER_REGISTER_CALLABLE: usize = 0xc81634fusize;
+pub const BT_ADAPTER_GET_STATE_ENTRY: usize = 0xc34ad0cusize;
+pub const BT_ADAPTER_GET_STATE_CALLABLE: usize = 0xc34ad0dusize;
+pub const BT_ADAPTER_REGISTER_ENTRY: usize = 0xc34abd0usize;
+pub const BT_ADAPTER_REGISTER_CALLABLE: usize = 0xc34abd1usize;
 pub const BT_ADAPTER_UNREGISTER_ENTRY: usize = 0xc3e6d00usize;
 pub const BT_ADAPTER_UNREGISTER_CALLABLE: usize = 0xc3e6d01usize;
 pub const BT_L2CAP_CONNECT_ENTRY: usize = 0xcb79c80usize;
@@ -1493,24 +1844,33 @@ pub const BACKGROUND_OBJECT_HIDE_ENTRY: usize = 0xc596cf0usize;
 pub const BACKGROUND_OBJECT_HIDE_CALLABLE: usize = 0xc596cf1usize;
 pub const BACKGROUND_OBJECT_SHOW_ENTRY: usize = 0xc5964b8usize;
 pub const BACKGROUND_OBJECT_SHOW_CALLABLE: usize = 0xc5964b9usize;
+pub const BLE_ADVERTISING_START_ENTRY: usize = 0xc3502b8usize;
+pub const BLE_ADVERTISING_START_CALLABLE: usize = 0xc3502b9usize;
+pub const BLE_SCAN_STOP_ENTRY: usize = 0xc350750usize;
+pub const BLE_SCAN_STOP_CALLABLE: usize = 0xc350751usize;
 pub const BT_ADAPTER_ENABLE_ENTRY: usize = 0xc34ac94usize;
 pub const BT_ADAPTER_ENABLE_CALLABLE: usize = 0xc34ac95usize;
 pub const BT_ADAPTER_SET_SCAN_MODE_ENTRY: usize = 0xc436510usize;
 pub const BT_ADAPTER_SET_SCAN_MODE_CALLABLE: usize = 0xc436511usize;
-pub const BT_ALLOC_ENTRY: usize = 0xc2799f4usize;
-pub const BT_ALLOC_CALLABLE: usize = 0xc2799f5usize;
+pub const BT_ALLOC_ENTRY: usize = 0xc9c1eacusize;
+pub const BT_ALLOC_CALLABLE: usize = 0xc9c1eadusize;
 pub const BT_BUFFER_NEW_ENTRY: usize = 0xc714388usize;
 pub const BT_BUFFER_NEW_CALLABLE: usize = 0xc714389usize;
 pub const BT_DISCOVERY_STOP_ENTRY: usize = 0xc34acbcusize;
 pub const BT_DISCOVERY_STOP_CALLABLE: usize = 0xc34acbdusize;
-pub const BT_FREE_ENTRY: usize = 0xca2d00cusize;
-pub const BT_FREE_CALLABLE: usize = 0xca2d00dusize;
+pub const BT_FREE_ENTRY: usize = 0xc271450usize;
+pub const BT_FREE_CALLABLE: usize = 0xc271451usize;
+pub const BT_L2CAP_OWNER_ENTRY: usize = 0x2014f524usize;
 pub const BT_L2CAP_SUBMIT_CID_ENTRY: usize = 0xca79fb8usize;
 pub const BT_L2CAP_SUBMIT_CID_CALLABLE: usize = 0xca79fb9usize;
 pub const BT_LE_START_ADVERTISING_ENTRY: usize = 0xc723158usize;
 pub const BT_LE_START_ADVERTISING_CALLABLE: usize = 0xc723159usize;
+pub const BT_QUEUE_EXTERNAL_ENTRY: usize = 0xcb609e4usize;
+pub const BT_QUEUE_EXTERNAL_CALLABLE: usize = 0xcb609e5usize;
 pub const BT_QUEUE_FREE_ENTRY: usize = 0xc698768usize;
 pub const BT_QUEUE_FREE_CALLABLE: usize = 0xc698769usize;
+pub const BT_SAL_LE_STOP_ADVERTISING_ENTRY: usize = 0xc35037cusize;
+pub const BT_SAL_LE_STOP_ADVERTISING_CALLABLE: usize = 0xc35037dusize;
 pub const BT_TIMER_CANCEL_ENTRY: usize = 0xc3cb918usize;
 pub const BT_TIMER_CANCEL_CALLABLE: usize = 0xc3cb919usize;
 pub const CALENDAR_EVENTBUS_SEND_ENTRY: usize = 0xc8f7474usize;
@@ -1519,14 +1879,21 @@ pub const CALENDAR_FONT_DAY_ENTRY: usize = 0xc909348usize;
 pub const CALENDAR_FONT_DAY_CALLABLE: usize = 0xc909349usize;
 pub const CALENDAR_TEXT_COLOR_ENTRY: usize = 0xc595c20usize;
 pub const CALENDAR_TEXT_COLOR_CALLABLE: usize = 0xc595c21usize;
-pub const FILE_CLOSE_ENTRY: usize = 0xc2c9424usize;
-pub const FILE_CLOSE_CALLABLE: usize = 0xc2c9425usize;
-pub const FILE_DUP3_ENTRY: usize = 0xc66a6c4usize;
-pub const FILE_DUP3_CALLABLE: usize = 0xc66a6c5usize;
-pub const FILE_WRITE_ENTRY: usize = 0xc85ecd4usize;
-pub const FILE_WRITE_CALLABLE: usize = 0xc85ecd5usize;
+pub const FEATURE_REGISTER_FEATURE_ENTRY: usize = 0xc95bef0usize;
+pub const FEATURE_REGISTER_FEATURE_CALLABLE: usize = 0xc95bef1usize;
+pub const FERRY_APPLICATION_VTABLE_ENTRY: usize = 0x2cda7c80usize;
+pub const FERRY_FRAMEWORK_INSTANCE_ENTRY: usize = 0x20108f2cusize;
+pub const FERRY_FRAMEWORK_VTABLE_ENTRY: usize = 0x2cda8cd8usize;
+pub const FILE_CLOSE_ENTRY: usize = 0xca265b8usize;
+pub const FILE_CLOSE_CALLABLE: usize = 0xca265b9usize;
+pub const FILE_DUP3_ENTRY: usize = 0xca26674usize;
+pub const FILE_DUP3_CALLABLE: usize = 0xca26675usize;
+pub const FILE_WRITE_ENTRY: usize = 0xcb724e8usize;
+pub const FILE_WRITE_CALLABLE: usize = 0xcb724e9usize;
 pub const FILE_WRITEV_ENTRY: usize = 0xc8be2causize;
 pub const FILE_WRITEV_CALLABLE: usize = 0xc8be2cbusize;
+pub const FILES_GETFILEP_ENTRY: usize = 0xc1b9e98usize;
+pub const FILES_GETFILEP_CALLABLE: usize = 0xc1b9e99usize;
 pub const FONT_RELOAD_CACHE_ACQUIRE_ENTRY: usize = 0xc171b4cusize;
 pub const FONT_RELOAD_CACHE_ACQUIRE_CALLABLE: usize = 0xc171b4dusize;
 pub const FONT_RELOAD_CACHE_ACQUIRE_OR_CREATE_ENTRY: usize = 0xc171bc0usize;
@@ -1539,6 +1906,13 @@ pub const FONT_RELOAD_LV_FREE_ENTRY: usize = 0xcb256fausize;
 pub const FONT_RELOAD_LV_FREE_CALLABLE: usize = 0xcb256fbusize;
 pub const FONT_RELOAD_LV_MALLOC_ENTRY: usize = 0xc287554usize;
 pub const FONT_RELOAD_LV_MALLOC_CALLABLE: usize = 0xc287555usize;
+pub const FS_GETFILEP_ENTRY: usize = 0xca0f3b8usize;
+pub const FS_GETFILEP_CALLABLE: usize = 0xca0f3b9usize;
+pub const FS_PUTFILEP_ENTRY: usize = 0xc5eaa5cusize;
+pub const FS_PUTFILEP_CALLABLE: usize = 0xc5eaa5dusize;
+pub const GAP_CLIENT_INSTANCE_ENTRY: usize = 0x200fdf24usize;
+pub const GAP_SCAN_START_IMPL_ENTRY: usize = 0xc3506b8usize;
+pub const GAP_SCAN_START_IMPL_CALLABLE: usize = 0xc3506b9usize;
 pub const JS_NEW_ATOM_LEN_ENTRY: usize = 0xc232edcusize;
 pub const JS_NEW_ATOM_LEN_CALLABLE: usize = 0xc232eddusize;
 pub const JS_NEW_ATOM_LEN_CORE_ENTRY: usize = 0xc1aa764usize;
@@ -1549,12 +1923,32 @@ pub const L2_OWNER_TIMER_INIT_ENTRY: usize = 0xc2809d0usize;
 pub const L2_OWNER_TIMER_INIT_CALLABLE: usize = 0xc2809d1usize;
 pub const L2_OWNER_TIMER_START_ENTRY: usize = 0xc6c153cusize;
 pub const L2_OWNER_TIMER_START_CALLABLE: usize = 0xc6c153dusize;
-pub const L2CAP_QUEUE_PUSH_ENTRY: usize = 0xca87d4cusize;
-pub const L2CAP_QUEUE_PUSH_CALLABLE: usize = 0xca87d4dusize;
+pub const L2CAP_ACCEPT_HANDLER_ENTRY: usize = 0xcb768a8usize;
+pub const L2CAP_ACCEPT_HANDLER_CALLABLE: usize = 0xcb768a9usize;
+pub const L2CAP_CONNECT_HANDLER_ENTRY: usize = 0xcb75ba8usize;
+pub const L2CAP_CONNECT_HANDLER_CALLABLE: usize = 0xcb75ba9usize;
+pub const L2CAP_CREDIT_QUEUE_FLUSH_ENTRY: usize = 0xcb75d68usize;
+pub const L2CAP_CREDIT_QUEUE_FLUSH_CALLABLE: usize = 0xcb75d69usize;
+pub const L2CAP_DISCONNECT_CHANNEL_ENTRY: usize = 0xcb74af0usize;
+pub const L2CAP_DISCONNECT_CHANNEL_CALLABLE: usize = 0xcb74af1usize;
+pub const L2CAP_FIND_CHANNEL_ENTRY: usize = 0xcb744f0usize;
+pub const L2CAP_FIND_CHANNEL_CALLABLE: usize = 0xcb744f1usize;
+pub const L2CAP_FIND_LE_PSM_ENTRY: usize = 0xcb73660usize;
+pub const L2CAP_FIND_LE_PSM_CALLABLE: usize = 0xcb73661usize;
+pub const L2CAP_LE_CONNECTION_RESPONSE_ENTRY: usize = 0xcb766c4usize;
+pub const L2CAP_LE_CONNECTION_RESPONSE_CALLABLE: usize = 0xcb766c5usize;
+pub const L2CAP_QUEUE_PUSH_ENTRY: usize = 0xcb5fc0cusize;
+pub const L2CAP_QUEUE_PUSH_CALLABLE: usize = 0xcb5fc0dusize;
+pub const L2CAP_REGISTER_PSM_HANDLER_ENTRY: usize = 0xcb74674usize;
+pub const L2CAP_REGISTER_PSM_HANDLER_CALLABLE: usize = 0xcb74675usize;
+pub const L2CAP_SEND_HANDLER_ENTRY: usize = 0xcb75e00usize;
+pub const L2CAP_SEND_HANDLER_CALLABLE: usize = 0xcb75e01usize;
 pub const L2CAP_STOCK_ALLOC_ENTRY: usize = 0xc714388usize;
 pub const L2CAP_STOCK_ALLOC_CALLABLE: usize = 0xc714389usize;
-pub const L2CAP_TEARDOWN_CHANNEL_ENTRY: usize = 0xc3d1fd4usize;
-pub const L2CAP_TEARDOWN_CHANNEL_CALLABLE: usize = 0xc3d1fd5usize;
+pub const L2CAP_TEARDOWN_CHANNEL_ENTRY: usize = 0xcb751d0usize;
+pub const L2CAP_TEARDOWN_CHANNEL_CALLABLE: usize = 0xcb751d1usize;
+pub const L2CAP_UNREGISTER_PSM_HANDLER_ENTRY: usize = 0xcb77228usize;
+pub const L2CAP_UNREGISTER_PSM_HANDLER_CALLABLE: usize = 0xcb77229usize;
 pub const LAUNCHER_PARENT_ENTRY: usize = 0xc596b38usize;
 pub const LAUNCHER_PARENT_CALLABLE: usize = 0xc596b39usize;
 pub const LAUNCHER_RECT_INIT_ENTRY: usize = 0xc0c1a58usize;
@@ -1575,6 +1969,8 @@ pub const NOTIFICATIONS_SCROLL_ENTRY: usize = 0xc47611ausize;
 pub const NOTIFICATIONS_SCROLL_CALLABLE: usize = 0xc47611busize;
 pub const NX_PIPE_ENTRY: usize = 0xc60caccusize;
 pub const NX_PIPE_CALLABLE: usize = 0xc60cacdusize;
+pub const NXSCHED_FOREACH_ENTRY: usize = 0xc9b38b0usize;
+pub const NXSCHED_FOREACH_CALLABLE: usize = 0xc9b38b1usize;
 pub const NXSCHED_GET_TCB_ENTRY: usize = 0xcb29724usize;
 pub const NXSCHED_GET_TCB_CALLABLE: usize = 0xcb29725usize;
 pub const P67_BATTERY_CHILD_COUNT_ENTRY: usize = 0xc596660usize;
@@ -1599,28 +1995,54 @@ pub const P67_BLUR_PM_STAY_ENTRY: usize = 0xca45378usize;
 pub const P67_BLUR_PM_STAY_CALLABLE: usize = 0xca45379usize;
 pub const P67_BLUR_STYLE_GET_ENTRY: usize = 0xc596100usize;
 pub const P67_BLUR_STYLE_GET_CALLABLE: usize = 0xc596101usize;
+pub const PIPE_FILE_OPERATIONS_ENTRY: usize = 0x2ccbe5a4usize;
 pub const PTHREAD_MUTEX_UNLOCK_CORE_ENTRY: usize = 0xca5cc38usize;
 pub const PTHREAD_MUTEX_UNLOCK_CORE_CALLABLE: usize = 0xca5cc39usize;
-pub const QJS_FREE_CSTRING_ENTRY: usize = 0xc1b1c74usize;
-pub const QJS_FREE_CSTRING_CALLABLE: usize = 0xc1b1c75usize;
-pub const QJS_FREE_VALUE_ENTRY: usize = 0xc4f993cusize;
-pub const QJS_FREE_VALUE_CALLABLE: usize = 0xc4f993dusize;
-pub const QJS_GET_EXCEPTION_ENTRY: usize = 0xc840bd8usize;
-pub const QJS_GET_EXCEPTION_CALLABLE: usize = 0xc840bd9usize;
-pub const QJS_NEW_OBJECT_ENTRY: usize = 0xc979dc8usize;
-pub const QJS_NEW_OBJECT_CALLABLE: usize = 0xc979dc9usize;
-pub const QJS_NEW_STRING_LEN_ENTRY: usize = 0xc1aa764usize;
-pub const QJS_NEW_STRING_LEN_CALLABLE: usize = 0xc1aa765usize;
+pub const QJS_CALL_ENTRY: usize = 0xc25c858usize;
+pub const QJS_CALL_CALLABLE: usize = 0xc25c859usize;
+pub const QJS_DEFINE_PROPERTY_VALUE_STR_ENTRY: usize = 0xc232f28usize;
+pub const QJS_DEFINE_PROPERTY_VALUE_STR_CALLABLE: usize = 0xc232f29usize;
+pub const QJS_FREE_CSTRING_ENTRY: usize = 0xc215034usize;
+pub const QJS_FREE_CSTRING_CALLABLE: usize = 0xc215035usize;
+pub const QJS_FREE_VALUE_ENTRY: usize = 0xc214a60usize;
+pub const QJS_FREE_VALUE_CALLABLE: usize = 0xc214a61usize;
+pub const QJS_GET_ARRAY_BUFFER_ENTRY: usize = 0xc2703ecusize;
+pub const QJS_GET_ARRAY_BUFFER_CALLABLE: usize = 0xc2703edusize;
+pub const QJS_GET_EXCEPTION_ENTRY: usize = 0xc21a388usize;
+pub const QJS_GET_EXCEPTION_CALLABLE: usize = 0xc21a389usize;
+pub const QJS_GET_TYPED_ARRAY_BUFFER_ENTRY: usize = 0xc27044cusize;
+pub const QJS_GET_TYPED_ARRAY_BUFFER_CALLABLE: usize = 0xc27044dusize;
+pub const QJS_IS_FUNCTION_ENTRY: usize = 0xc21a3b0usize;
+pub const QJS_IS_FUNCTION_CALLABLE: usize = 0xc21a3b1usize;
+pub const QJS_NEW_ARRAY_BUFFER_COPY_ENTRY: usize = 0xc270294usize;
+pub const QJS_NEW_ARRAY_BUFFER_COPY_CALLABLE: usize = 0xc270295usize;
+pub const QJS_NEW_C_FUNCTION2_ENTRY: usize = 0xc242ea4usize;
+pub const QJS_NEW_C_FUNCTION2_CALLABLE: usize = 0xc242ea5usize;
+pub const QJS_NEW_OBJECT_ENTRY: usize = 0xc23efc4usize;
+pub const QJS_NEW_OBJECT_CALLABLE: usize = 0xc23efc5usize;
+pub const QJS_NEW_STRING_LEN_ENTRY: usize = 0xc2310e4usize;
+pub const QJS_NEW_STRING_LEN_CALLABLE: usize = 0xc2310e5usize;
+pub const QJS_TO_CSTRING_LEN2_ENTRY: usize = 0xc230ba0usize;
+pub const QJS_TO_CSTRING_LEN2_CALLABLE: usize = 0xc230ba1usize;
 pub const REGISTER_INODE_ENTRY: usize = 0xc605b3ausize;
 pub const REGISTER_INODE_CALLABLE: usize = 0xc605b3busize;
 pub const SDP_COMMIT_ENTRY: usize = 0xc28bdf0usize;
 pub const SDP_COMMIT_CALLABLE: usize = 0xc28bdf1usize;
 pub const UV_GET_LOOP_ENTRY: usize = 0xc27b8c0usize;
 pub const UV_GET_LOOP_CALLABLE: usize = 0xc27b8c1usize;
+pub const UV_TLS_KEY_ENTRY: usize = 0x201033acusize;
+pub const UV_ASYNC_INIT_ENTRY: usize = 0xc27e970usize;
+pub const UV_ASYNC_INIT_CALLABLE: usize = 0xc27e971usize;
+pub const UV_CLOSE_ENTRY: usize = 0xc535c7cusize;
+pub const UV_CLOSE_CALLABLE: usize = 0xc535c7dusize;
 pub const UV_LOOP_INIT_ENTRY: usize = 0xc34a368usize;
 pub const UV_LOOP_INIT_CALLABLE: usize = 0xc34a369usize;
-pub const UV_MUTEX_INIT_ENTRY: usize = 0xc279918usize;
-pub const UV_MUTEX_INIT_CALLABLE: usize = 0xc279919usize;
+pub const UV_MUTEX_INIT_ENTRY: usize = 0xc1f3d10usize;
+pub const UV_MUTEX_INIT_CALLABLE: usize = 0xc1f3d11usize;
+pub const UV_MUTEX_LOCK_ENTRY: usize = 0xc2799f4usize;
+pub const UV_MUTEX_LOCK_CALLABLE: usize = 0xc2799f5usize;
+pub const UV_MUTEX_UNLOCK_ENTRY: usize = 0xc279a10usize;
+pub const UV_MUTEX_UNLOCK_CALLABLE: usize = 0xc279a11usize;
 pub const LVX_LABEL_CREATE_ENTRY: usize = 0xc595b38usize;
 pub const LVX_LABEL_CREATE_CALLABLE: usize = 0xc595b39usize;
 pub const LVX_LABEL_SET_TEXT_ENTRY: usize = 0xc5965a8usize;
@@ -1929,6 +2351,12 @@ pub unsafe fn raw_bt_l2cap_submit_cid(a0: *mut core::ffi::c_void, a1: u16) -> i3
     unsafe { f(a0, a1) }
 }
 
+pub unsafe fn raw_bt_queue_external(a0: *mut core::ffi::c_void, a1: *mut core::ffi::c_void, a2: *mut core::ffi::c_void, a3: *mut core::ffi::c_void, a4: u8) -> i32 {
+    type F = unsafe extern "C" fn(*mut core::ffi::c_void, *mut core::ffi::c_void, *mut core::ffi::c_void, *mut core::ffi::c_void, u8) -> i32;
+    let f: F = unsafe { core::mem::transmute(canopus_target_generated::CANOPUS_FW_BT_QUEUE_EXTERNAL_CALLABLE) };
+    unsafe { f(a0, a1, a2, a3, a4) }
+}
+
 pub unsafe fn raw_bt_queue_free(a0: *mut core::ffi::c_void) -> i32 {
     type F = unsafe extern "C" fn(*mut core::ffi::c_void) -> i32;
     let f: F = unsafe { core::mem::transmute(canopus_target_generated::CANOPUS_FW_BT_QUEUE_FREE_CALLABLE) };
@@ -2067,4 +2495,4 @@ pub unsafe fn raw_lvx_style_apply(a0: *mut core::ffi::c_void, a1: *const core::f
     unsafe { f(a0, a1, a2, a3) }
 }
 
-// generated target-private raw wrapper count: 63
+// generated target-private raw wrapper count: 64

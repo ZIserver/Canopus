@@ -2,9 +2,9 @@
 //
 // target_id: xiaomi-band-10-pro-4.103.060
 // firmware : 4.103.060 (CONBINE_LTALM078_T4.103.060)
-// sha256   : 808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1
+// sha256   : b9506f022a33fc54cc62af0458ae7f130e7b84f9e800d3e41279ac5c52cffa2f
 // revision : 1
-// input_digest: d97a7074d051ac03
+// input_digest: 9681f03e63519af2
 //
 // All firmware calls are `unsafe`; safe wrappers exist only
 // where the ABI and ownership have been proven (architecture §12.1).
@@ -216,7 +216,30 @@ pub struct stock_timespec_t {
 }
 
 // ---- runtime identity guard ----
-// identity strings not present in this pack; guard unavailable
+/// Returns 0 when the running firmware matches this pack's
+/// version + build identity, -1 otherwise. Call once before use.
+pub fn canopus_identity_guard() -> i32 {
+    const EXPECT_VERSION: &[u8] = b"4.103.060";
+    const EXPECT_BUILD: &[u8] = b"CONBINE_LTALM078_T4.103.060";
+    if !c_str_eq(0xce34cc1, EXPECT_VERSION) { return -1; }
+    if !c_str_eq(0xce34d5f, EXPECT_BUILD) { return -1; }
+    0
+}
+
+/// Compares a NUL-terminated string at `addr` to `expected`.
+fn c_str_eq(addr: usize, expected: &[u8]) -> bool {
+    let mut i = 0usize;
+    while i <= expected.len() && i < 64 {
+        let b = unsafe { *((addr + i) as *const u8) };
+        if i < expected.len() {
+            if b != expected[i] { return false; }
+        } else {
+            return b == 0;
+        }
+        i += 1;
+    }
+    false
+}
 
 // ---- typed firmware bindings (unsafe) ----
 /// Recovered `app_net_connect_state_update` at 0xc56f834. Thumb callable address 0xc56f835.
@@ -228,11 +251,11 @@ pub const CANOPUS_FW_BT_ADAPTER_GET_INSTANCE_CALLABLE: usize = canopus_thumb_cal
 /// Recovered `bt_adapter_get_scan_mode` at 0xca38cbe. Thumb callable address 0xca38cbf.
 pub const CANOPUS_FW_BT_ADAPTER_GET_SCAN_MODE_CALLABLE: usize = canopus_thumb_callable(0xca38cbfusize);
 
-/// Recovered `bt_adapter_get_state` at 0xc34aec8. Thumb callable address 0xc34aec9.
-pub const CANOPUS_FW_BT_ADAPTER_GET_STATE_CALLABLE: usize = canopus_thumb_callable(0xc34aec9usize);
+/// Recovered `bt_adapter_get_state` at 0xc34aecc. Thumb callable address 0xc34aecd.
+pub const CANOPUS_FW_BT_ADAPTER_GET_STATE_CALLABLE: usize = canopus_thumb_callable(0xc34aecdusize);
 
-/// Recovered `bt_adapter_register` at 0xc81634e. Thumb callable address 0xc81634f.
-pub const CANOPUS_FW_BT_ADAPTER_REGISTER_CALLABLE: usize = canopus_thumb_callable(0xc81634fusize);
+/// Recovered `bt_adapter_register` at 0xc34ad90. Thumb callable address 0xc34ad91.
+pub const CANOPUS_FW_BT_ADAPTER_REGISTER_CALLABLE: usize = canopus_thumb_callable(0xc34ad91usize);
 
 /// Recovered `bt_adapter_unregister` at 0xc3e6d00. Thumb callable address 0xc3e6d01.
 pub const CANOPUS_FW_BT_ADAPTER_UNREGISTER_CALLABLE: usize = canopus_thumb_callable(0xc3e6d01usize);
@@ -266,6 +289,12 @@ pub const CANOPUS_FW_CLOCK_GETTIME_CALLABLE: usize = canopus_thumb_callable(0xca
 
 /// Recovered `close` at 0xc9a90c4. Thumb callable address 0xc9a90c5.
 pub const CANOPUS_FW_CLOSE_CALLABLE: usize = canopus_thumb_callable(0xc9a90c5usize);
+#[allow(non_snake_case)]
+#[allow(clippy::missing_safety_doc)]
+pub unsafe fn canopus_fw_close(a0: i32) -> i32 {
+    let f: extern "C" fn(i32) -> i32 = unsafe { core::mem::transmute(CANOPUS_FW_CLOSE_CALLABLE) };
+    f(a0)
+}
 
 /// Recovered `closedir` at 0xca3e3ec. Thumb callable address 0xca3e3ed.
 pub const CANOPUS_FW_CLOSEDIR_CALLABLE: usize = canopus_thumb_callable(0xca3e3edusize);
@@ -359,6 +388,12 @@ pub const CANOPUS_FW_UNREGISTER_DRIVER_CALLABLE: usize = canopus_thumb_callable(
 
 /// Recovered `write` at 0xc13fc14. Thumb callable address 0xc13fc15.
 pub const CANOPUS_FW_WRITE_CALLABLE: usize = canopus_thumb_callable(0xc13fc15usize);
+#[allow(non_snake_case)]
+#[allow(clippy::missing_safety_doc)]
+pub unsafe fn canopus_fw_write(a0: i32, a1: *const core::ffi::c_void, a2: u32) -> i32 {
+    let f: extern "C" fn(i32, *const core::ffi::c_void, u32) -> i32 = unsafe { core::mem::transmute(CANOPUS_FW_WRITE_CALLABLE) };
+    f(a0, a1, a2)
+}
 
 /// Recovered `power_battery_charging` at 0xc8fa044. Thumb callable address 0xc8fa045.
 pub const CANOPUS_FW_POWER_BATTERY_CHARGING_CALLABLE: usize = canopus_thumb_callable(0xc8fa045usize);
@@ -381,14 +416,20 @@ pub const CANOPUS_FW_BACKGROUND_OBJECT_HIDE_CALLABLE: usize = canopus_thumb_call
 /// Recovered `background_object_show` at 0xc5964b8. Thumb callable address 0xc5964b9.
 pub const CANOPUS_FW_BACKGROUND_OBJECT_SHOW_CALLABLE: usize = canopus_thumb_callable(0xc5964b9usize);
 
-/// Recovered `bt_adapter_enable` at 0xc34ac94. Thumb callable address 0xc34ac95.
-pub const CANOPUS_FW_BT_ADAPTER_ENABLE_CALLABLE: usize = canopus_thumb_callable(0xc34ac95usize);
+/// Recovered `ble_advertising_start` at 0xc350478. Thumb callable address 0xc350479.
+pub const CANOPUS_FW_BLE_ADVERTISING_START_CALLABLE: usize = canopus_thumb_callable(0xc350479usize);
+
+/// Recovered `ble_scan_stop` at 0xc350910. Thumb callable address 0xc350911.
+pub const CANOPUS_FW_BLE_SCAN_STOP_CALLABLE: usize = canopus_thumb_callable(0xc350911usize);
+
+/// Recovered `bt_adapter_enable` at 0xc34ae54. Thumb callable address 0xc34ae55.
+pub const CANOPUS_FW_BT_ADAPTER_ENABLE_CALLABLE: usize = canopus_thumb_callable(0xc34ae55usize);
 
 /// Recovered `bt_adapter_set_scan_mode` at 0xc436510. Thumb callable address 0xc436511.
 pub const CANOPUS_FW_BT_ADAPTER_SET_SCAN_MODE_CALLABLE: usize = canopus_thumb_callable(0xc436511usize);
 
-/// Recovered `bt_alloc` at 0xc2799f4. Thumb callable address 0xc2799f5.
-pub const CANOPUS_FW_BT_ALLOC_CALLABLE: usize = canopus_thumb_callable(0xc2799f5usize);
+/// Recovered `bt_alloc` at 0xc9c5644. Thumb callable address 0xc9c5645.
+pub const CANOPUS_FW_BT_ALLOC_CALLABLE: usize = canopus_thumb_callable(0xc9c5645usize);
 
 /// Recovered `bt_buffer_new` at 0xc714388. Thumb callable address 0xc714389.
 pub const CANOPUS_FW_BT_BUFFER_NEW_CALLABLE: usize = canopus_thumb_callable(0xc714389usize);
@@ -396,8 +437,11 @@ pub const CANOPUS_FW_BT_BUFFER_NEW_CALLABLE: usize = canopus_thumb_callable(0xc7
 /// Recovered `bt_discovery_stop` at 0xc34acbc. Thumb callable address 0xc34acbd.
 pub const CANOPUS_FW_BT_DISCOVERY_STOP_CALLABLE: usize = canopus_thumb_callable(0xc34acbdusize);
 
-/// Recovered `bt_free` at 0xca2d00c. Thumb callable address 0xca2d00d.
-pub const CANOPUS_FW_BT_FREE_CALLABLE: usize = canopus_thumb_callable(0xca2d00dusize);
+/// Recovered `bt_free` at 0xc271610. Thumb callable address 0xc271611.
+pub const CANOPUS_FW_BT_FREE_CALLABLE: usize = canopus_thumb_callable(0xc271611usize);
+
+/// Recovered global `bt_l2cap_owner` at 0x2014f524.
+pub const canopus_fw_bt_l2cap_owner: usize = 0x2014f524usize;
 
 /// Recovered `bt_l2cap_submit_cid` at 0xca79fb8. Thumb callable address 0xca79fb9.
 pub const CANOPUS_FW_BT_L2CAP_SUBMIT_CID_CALLABLE: usize = canopus_thumb_callable(0xca79fb9usize);
@@ -405,8 +449,14 @@ pub const CANOPUS_FW_BT_L2CAP_SUBMIT_CID_CALLABLE: usize = canopus_thumb_callabl
 /// Recovered `bt_le_start_advertising` at 0xc723158. Thumb callable address 0xc723159.
 pub const CANOPUS_FW_BT_LE_START_ADVERTISING_CALLABLE: usize = canopus_thumb_callable(0xc723159usize);
 
+/// Recovered `bt_queue_external` at 0xcb64ac4. Thumb callable address 0xcb64ac5.
+pub const CANOPUS_FW_BT_QUEUE_EXTERNAL_CALLABLE: usize = canopus_thumb_callable(0xcb64ac5usize);
+
 /// Recovered `bt_queue_free` at 0xc698768. Thumb callable address 0xc698769.
 pub const CANOPUS_FW_BT_QUEUE_FREE_CALLABLE: usize = canopus_thumb_callable(0xc698769usize);
+
+/// Recovered `bt_sal_le_stop_advertising` at 0xc35053c. Thumb callable address 0xc35053d.
+pub const CANOPUS_FW_BT_SAL_LE_STOP_ADVERTISING_CALLABLE: usize = canopus_thumb_callable(0xc35053dusize);
 
 /// Recovered `bt_timer_cancel` at 0xc3cb918. Thumb callable address 0xc3cb919.
 pub const CANOPUS_FW_BT_TIMER_CANCEL_CALLABLE: usize = canopus_thumb_callable(0xc3cb919usize);
@@ -423,14 +473,29 @@ pub const CANOPUS_FW_CALENDAR_TEXT_COLOR_CALLABLE: usize = canopus_thumb_callabl
 /// Recovered `FeatureManagerQjs_ensureJsPrototype` at 0xc32f674. Thumb callable address 0xc32f675.
 pub const CANOPUS_FW_FEATUREMANAGERQJS_ENSUREJSPROTOTYPE_CALLABLE: usize = canopus_thumb_callable(0xc32f675usize);
 
-/// Recovered `file_close` at 0xc2c9424. Thumb callable address 0xc2c9425.
-pub const CANOPUS_FW_FILE_CLOSE_CALLABLE: usize = canopus_thumb_callable(0xc2c9425usize);
+/// Recovered `feature_register_feature` at 0xc95f648. Thumb callable address 0xc95f649.
+pub const CANOPUS_FW_FEATURE_REGISTER_FEATURE_CALLABLE: usize = canopus_thumb_callable(0xc95f649usize);
 
-/// Recovered `file_dup3` at 0xc66a6c4. Thumb callable address 0xc66a6c5.
-pub const CANOPUS_FW_FILE_DUP3_CALLABLE: usize = canopus_thumb_callable(0xc66a6c5usize);
+/// Recovered global `ferry_application_vtable` at 0x2cda7c80.
+pub const canopus_fw_ferry_application_vtable: usize = 0x2cda7c80usize;
 
-/// Recovered `file_write` at 0xc85ecd4. Thumb callable address 0xc85ecd5.
-pub const CANOPUS_FW_FILE_WRITE_CALLABLE: usize = canopus_thumb_callable(0xc85ecd5usize);
+/// Recovered global `ferry_framework_instance` at 0x20108f8c.
+pub const canopus_fw_ferry_framework_instance: usize = 0x20108f8cusize;
+
+/// Recovered global `ferry_framework_vtable` at 0x2cda8cd8.
+pub const canopus_fw_ferry_framework_vtable: usize = 0x2cda8cd8usize;
+
+/// Recovered `files_getfilep` at 0xc1ba058. Thumb callable address 0xc1ba059.
+pub const CANOPUS_FW_FILES_GETFILEP_CALLABLE: usize = canopus_thumb_callable(0xc1ba059usize);
+
+/// Recovered `file_close` at 0xca29d50. Thumb callable address 0xca29d51.
+pub const CANOPUS_FW_FILE_CLOSE_CALLABLE: usize = canopus_thumb_callable(0xca29d51usize);
+
+/// Recovered `file_dup3` at 0xca29e0c. Thumb callable address 0xca29e0d.
+pub const CANOPUS_FW_FILE_DUP3_CALLABLE: usize = canopus_thumb_callable(0xca29e0dusize);
+
+/// Recovered `file_write` at 0xcb765c8. Thumb callable address 0xcb765c9.
+pub const CANOPUS_FW_FILE_WRITE_CALLABLE: usize = canopus_thumb_callable(0xcb765c9usize);
 
 /// Recovered `file_writev` at 0xc8be2ca. Thumb callable address 0xc8be2cb.
 pub const CANOPUS_FW_FILE_WRITEV_CALLABLE: usize = canopus_thumb_callable(0xc8be2cbusize);
@@ -453,6 +518,18 @@ pub const CANOPUS_FW_FONT_RELOAD_LV_FREE_CALLABLE: usize = canopus_thumb_callabl
 /// Recovered `font_reload_lv_malloc` at 0xc287554. Thumb callable address 0xc287555.
 pub const CANOPUS_FW_FONT_RELOAD_LV_MALLOC_CALLABLE: usize = canopus_thumb_callable(0xc287555usize);
 
+/// Recovered `fs_getfilep` at 0xca12b50. Thumb callable address 0xca12b51.
+pub const CANOPUS_FW_FS_GETFILEP_CALLABLE: usize = canopus_thumb_callable(0xca12b51usize);
+
+/// Recovered `fs_putfilep` at 0xc5eb214. Thumb callable address 0xc5eb215.
+pub const CANOPUS_FW_FS_PUTFILEP_CALLABLE: usize = canopus_thumb_callable(0xc5eb215usize);
+
+/// Recovered global `gap_client_instance` at 0x200fdfa4.
+pub const canopus_fw_gap_client_instance: usize = 0x200fdfa4usize;
+
+/// Recovered `gap_scan_start_impl` at 0xc350878. Thumb callable address 0xc350879.
+pub const CANOPUS_FW_GAP_SCAN_START_IMPL_CALLABLE: usize = canopus_thumb_callable(0xc350879usize);
+
 /// Recovered `js_new_atom_len` at 0xc232edc. Thumb callable address 0xc232edd.
 pub const CANOPUS_FW_JS_NEW_ATOM_LEN_CALLABLE: usize = canopus_thumb_callable(0xc232eddusize);
 
@@ -462,14 +539,44 @@ pub const CANOPUS_FW_JS_NEW_ATOM_LEN_CORE_CALLABLE: usize = canopus_thumb_callab
 /// Recovered `js_realloc_rt` at 0xc26dcb8. Thumb callable address 0xc26dcb9.
 pub const CANOPUS_FW_JS_REALLOC_RT_CALLABLE: usize = canopus_thumb_callable(0xc26dcb9usize);
 
-/// Recovered `l2cap_queue_push` at 0xca87d4c. Thumb callable address 0xca87d4d.
-pub const CANOPUS_FW_L2CAP_QUEUE_PUSH_CALLABLE: usize = canopus_thumb_callable(0xca87d4dusize);
+/// Recovered `l2cap_accept_handler` at 0xcb7a988. Thumb callable address 0xcb7a989.
+pub const CANOPUS_FW_L2CAP_ACCEPT_HANDLER_CALLABLE: usize = canopus_thumb_callable(0xcb7a989usize);
+
+/// Recovered `l2cap_connect_handler` at 0xcb79c88. Thumb callable address 0xcb79c89.
+pub const CANOPUS_FW_L2CAP_CONNECT_HANDLER_CALLABLE: usize = canopus_thumb_callable(0xcb79c89usize);
+
+/// Recovered `l2cap_credit_queue_flush` at 0xcb79e48. Thumb callable address 0xcb79e49.
+pub const CANOPUS_FW_L2CAP_CREDIT_QUEUE_FLUSH_CALLABLE: usize = canopus_thumb_callable(0xcb79e49usize);
+
+/// Recovered `l2cap_disconnect_channel` at 0xcb78bd0. Thumb callable address 0xcb78bd1.
+pub const CANOPUS_FW_L2CAP_DISCONNECT_CHANNEL_CALLABLE: usize = canopus_thumb_callable(0xcb78bd1usize);
+
+/// Recovered `l2cap_find_channel` at 0xcb785d0. Thumb callable address 0xcb785d1.
+pub const CANOPUS_FW_L2CAP_FIND_CHANNEL_CALLABLE: usize = canopus_thumb_callable(0xcb785d1usize);
+
+/// Recovered `l2cap_find_le_psm` at 0xcb77740. Thumb callable address 0xcb77741.
+pub const CANOPUS_FW_L2CAP_FIND_LE_PSM_CALLABLE: usize = canopus_thumb_callable(0xcb77741usize);
+
+/// Recovered `l2cap_le_connection_response` at 0xcb7a7a4. Thumb callable address 0xcb7a7a5.
+pub const CANOPUS_FW_L2CAP_LE_CONNECTION_RESPONSE_CALLABLE: usize = canopus_thumb_callable(0xcb7a7a5usize);
+
+/// Recovered `l2cap_queue_push` at 0xcb63cec. Thumb callable address 0xcb63ced.
+pub const CANOPUS_FW_L2CAP_QUEUE_PUSH_CALLABLE: usize = canopus_thumb_callable(0xcb63cedusize);
+
+/// Recovered `l2cap_register_psm_handler` at 0xcb78754. Thumb callable address 0xcb78755.
+pub const CANOPUS_FW_L2CAP_REGISTER_PSM_HANDLER_CALLABLE: usize = canopus_thumb_callable(0xcb78755usize);
+
+/// Recovered `l2cap_send_handler` at 0xcb79ee0. Thumb callable address 0xcb79ee1.
+pub const CANOPUS_FW_L2CAP_SEND_HANDLER_CALLABLE: usize = canopus_thumb_callable(0xcb79ee1usize);
 
 /// Recovered `l2cap_stock_alloc` at 0xc714388. Thumb callable address 0xc714389.
 pub const CANOPUS_FW_L2CAP_STOCK_ALLOC_CALLABLE: usize = canopus_thumb_callable(0xc714389usize);
 
-/// Recovered `l2cap_teardown_channel` at 0xc3d1fd4. Thumb callable address 0xc3d1fd5.
-pub const CANOPUS_FW_L2CAP_TEARDOWN_CHANNEL_CALLABLE: usize = canopus_thumb_callable(0xc3d1fd5usize);
+/// Recovered `l2cap_teardown_channel` at 0xcb792b0. Thumb callable address 0xcb792b1.
+pub const CANOPUS_FW_L2CAP_TEARDOWN_CHANNEL_CALLABLE: usize = canopus_thumb_callable(0xcb792b1usize);
+
+/// Recovered `l2cap_unregister_psm_handler` at 0xcb7b308. Thumb callable address 0xcb7b309.
+pub const CANOPUS_FW_L2CAP_UNREGISTER_PSM_HANDLER_CALLABLE: usize = canopus_thumb_callable(0xcb7b309usize);
 
 /// Recovered `l2_owner_timer_init` at 0xc2809d0. Thumb callable address 0xc2809d1.
 pub const CANOPUS_FW_L2_OWNER_TIMER_INIT_CALLABLE: usize = canopus_thumb_callable(0xc2809d1usize);
@@ -503,6 +610,9 @@ pub const CANOPUS_FW_NATIVE_FONT_WAIT_CALLABLE: usize = canopus_thumb_callable(0
 
 /// Recovered `notifications_scroll` at 0xc47611a. Thumb callable address 0xc47611b.
 pub const CANOPUS_FW_NOTIFICATIONS_SCROLL_CALLABLE: usize = canopus_thumb_callable(0xc47611busize);
+
+/// Recovered `nxsched_foreach` at 0xc9b7048. Thumb callable address 0xc9b7049.
+pub const CANOPUS_FW_NXSCHED_FOREACH_CALLABLE: usize = canopus_thumb_callable(0xc9b7049usize);
 
 /// Recovered `nxsched_get_tcb` at 0xcb29724. Thumb callable address 0xcb29725.
 pub const CANOPUS_FW_NXSCHED_GET_TCB_CALLABLE: usize = canopus_thumb_callable(0xcb29725usize);
@@ -543,23 +653,50 @@ pub const CANOPUS_FW_P67_BLUR_PM_STAY_CALLABLE: usize = canopus_thumb_callable(0
 /// Recovered `p67_blur_style_get` at 0xc596100. Thumb callable address 0xc596101.
 pub const CANOPUS_FW_P67_BLUR_STYLE_GET_CALLABLE: usize = canopus_thumb_callable(0xc596101usize);
 
+/// Recovered global `pipe_file_operations` at 0x2ccbe5a4.
+pub const canopus_fw_pipe_file_operations: usize = 0x2ccbe5a4usize;
+
 /// Recovered `pthread_mutex_unlock_core` at 0xca5cc38. Thumb callable address 0xca5cc39.
 pub const CANOPUS_FW_PTHREAD_MUTEX_UNLOCK_CORE_CALLABLE: usize = canopus_thumb_callable(0xca5cc39usize);
 
-/// Recovered `qjs_free_cstring` at 0xc1b1c74. Thumb callable address 0xc1b1c75.
-pub const CANOPUS_FW_QJS_FREE_CSTRING_CALLABLE: usize = canopus_thumb_callable(0xc1b1c75usize);
+/// Recovered `qjs_call` at 0xc25ca18. Thumb callable address 0xc25ca19.
+pub const CANOPUS_FW_QJS_CALL_CALLABLE: usize = canopus_thumb_callable(0xc25ca19usize);
 
-/// Recovered `qjs_free_value` at 0xc4f993c. Thumb callable address 0xc4f993d.
-pub const CANOPUS_FW_QJS_FREE_VALUE_CALLABLE: usize = canopus_thumb_callable(0xc4f993dusize);
+/// Recovered `qjs_define_property_value_str` at 0xc2330e8. Thumb callable address 0xc2330e9.
+pub const CANOPUS_FW_QJS_DEFINE_PROPERTY_VALUE_STR_CALLABLE: usize = canopus_thumb_callable(0xc2330e9usize);
 
-/// Recovered `qjs_get_exception` at 0xc840bd8. Thumb callable address 0xc840bd9.
-pub const CANOPUS_FW_QJS_GET_EXCEPTION_CALLABLE: usize = canopus_thumb_callable(0xc840bd9usize);
+/// Recovered `qjs_free_cstring` at 0xc2151f4. Thumb callable address 0xc2151f5.
+pub const CANOPUS_FW_QJS_FREE_CSTRING_CALLABLE: usize = canopus_thumb_callable(0xc2151f5usize);
 
-/// Recovered `qjs_new_object` at 0xc979dc8. Thumb callable address 0xc979dc9.
-pub const CANOPUS_FW_QJS_NEW_OBJECT_CALLABLE: usize = canopus_thumb_callable(0xc979dc9usize);
+/// Recovered `qjs_free_value` at 0xc214c20. Thumb callable address 0xc214c21.
+pub const CANOPUS_FW_QJS_FREE_VALUE_CALLABLE: usize = canopus_thumb_callable(0xc214c21usize);
 
-/// Recovered `qjs_new_string_len` at 0xc1aa764. Thumb callable address 0xc1aa765.
-pub const CANOPUS_FW_QJS_NEW_STRING_LEN_CALLABLE: usize = canopus_thumb_callable(0xc1aa765usize);
+/// Recovered `qjs_get_array_buffer` at 0xc2705ac. Thumb callable address 0xc2705ad.
+pub const CANOPUS_FW_QJS_GET_ARRAY_BUFFER_CALLABLE: usize = canopus_thumb_callable(0xc2705adusize);
+
+/// Recovered `qjs_get_exception` at 0xc21a548. Thumb callable address 0xc21a549.
+pub const CANOPUS_FW_QJS_GET_EXCEPTION_CALLABLE: usize = canopus_thumb_callable(0xc21a549usize);
+
+/// Recovered `qjs_get_typed_array_buffer` at 0xc27060c. Thumb callable address 0xc27060d.
+pub const CANOPUS_FW_QJS_GET_TYPED_ARRAY_BUFFER_CALLABLE: usize = canopus_thumb_callable(0xc27060dusize);
+
+/// Recovered `qjs_is_function` at 0xc21a570. Thumb callable address 0xc21a571.
+pub const CANOPUS_FW_QJS_IS_FUNCTION_CALLABLE: usize = canopus_thumb_callable(0xc21a571usize);
+
+/// Recovered `qjs_new_array_buffer_copy` at 0xc270454. Thumb callable address 0xc270455.
+pub const CANOPUS_FW_QJS_NEW_ARRAY_BUFFER_COPY_CALLABLE: usize = canopus_thumb_callable(0xc270455usize);
+
+/// Recovered `qjs_new_c_function2` at 0xc243064. Thumb callable address 0xc243065.
+pub const CANOPUS_FW_QJS_NEW_C_FUNCTION2_CALLABLE: usize = canopus_thumb_callable(0xc243065usize);
+
+/// Recovered `qjs_new_object` at 0xc23f184. Thumb callable address 0xc23f185.
+pub const CANOPUS_FW_QJS_NEW_OBJECT_CALLABLE: usize = canopus_thumb_callable(0xc23f185usize);
+
+/// Recovered `qjs_new_string_len` at 0xc2312a4. Thumb callable address 0xc2312a5.
+pub const CANOPUS_FW_QJS_NEW_STRING_LEN_CALLABLE: usize = canopus_thumb_callable(0xc2312a5usize);
+
+/// Recovered `qjs_to_cstring_len2` at 0xc230d60. Thumb callable address 0xc230d61.
+pub const CANOPUS_FW_QJS_TO_CSTRING_LEN2_CALLABLE: usize = canopus_thumb_callable(0xc230d61usize);
 
 /// Recovered `register_inode` at 0xc605b3a. Thumb callable address 0xc605b3b.
 pub const CANOPUS_FW_REGISTER_INODE_CALLABLE: usize = canopus_thumb_callable(0xc605b3busize);
@@ -567,14 +704,29 @@ pub const CANOPUS_FW_REGISTER_INODE_CALLABLE: usize = canopus_thumb_callable(0xc
 /// Recovered `sdp_commit` at 0xc28bdf0. Thumb callable address 0xc28bdf1.
 pub const CANOPUS_FW_SDP_COMMIT_CALLABLE: usize = canopus_thumb_callable(0xc28bdf1usize);
 
+/// Recovered `uv_async_init` at 0xc27eb30. Thumb callable address 0xc27eb31.
+pub const CANOPUS_FW_UV_ASYNC_INIT_CALLABLE: usize = canopus_thumb_callable(0xc27eb31usize);
+
+/// Recovered `uv_close` at 0xc535e84. Thumb callable address 0xc535e85.
+pub const CANOPUS_FW_UV_CLOSE_CALLABLE: usize = canopus_thumb_callable(0xc535e85usize);
+
 /// Recovered `uv_loop_init` at 0xc34a368. Thumb callable address 0xc34a369.
 pub const CANOPUS_FW_UV_LOOP_INIT_CALLABLE: usize = canopus_thumb_callable(0xc34a369usize);
 
-/// Recovered `uv_mutex_init` at 0xc279918. Thumb callable address 0xc279919.
-pub const CANOPUS_FW_UV_MUTEX_INIT_CALLABLE: usize = canopus_thumb_callable(0xc279919usize);
+/// Recovered `uv_mutex_init` at 0xc1f3ed0. Thumb callable address 0xc1f3ed1.
+pub const CANOPUS_FW_UV_MUTEX_INIT_CALLABLE: usize = canopus_thumb_callable(0xc1f3ed1usize);
+
+/// Recovered `uv_mutex_lock` at 0xc279bb4. Thumb callable address 0xc279bb5.
+pub const CANOPUS_FW_UV_MUTEX_LOCK_CALLABLE: usize = canopus_thumb_callable(0xc279bb5usize);
+
+/// Recovered `uv_mutex_unlock` at 0xc279bd0. Thumb callable address 0xc279bd1.
+pub const CANOPUS_FW_UV_MUTEX_UNLOCK_CALLABLE: usize = canopus_thumb_callable(0xc279bd1usize);
 
 /// Recovered `uv__get_loop` at 0xc27b8c0. Thumb callable address 0xc27b8c1.
 pub const CANOPUS_FW_UV__GET_LOOP_CALLABLE: usize = canopus_thumb_callable(0xc27b8c1usize);
+
+/// Recovered global `uv__tls_key` at 0x201033ac.
+pub const canopus_fw_uv__tls_key: usize = 0x201033acusize;
 
 /// Recovered `lvx_label_create` at 0xc595b38. Thumb callable address 0xc595b39.
 pub const CANOPUS_FW_LVX_LABEL_CREATE_CALLABLE: usize = canopus_thumb_callable(0xc595b39usize);
@@ -745,7 +897,6 @@ pub const CANOPUS_FW_LV_TIMER_DEL_CALLABLE: usize = canopus_thumb_callable(0xc59
 // calendar_snapshot: restricted - not exported until context/ownership approved
 // calendar_text_color: restricted - not exported until context/ownership approved
 // clock_gettime: restricted - not exported until context/ownership approved
-// close: restricted - not exported until context/ownership approved
 // closedir: restricted - not exported until context/ownership approved
 // coc_event_dispatch: restricted - not exported until context/ownership approved
 // control_center_scroll: restricted - not exported until context/ownership approved
@@ -1054,49 +1205,4 @@ pub const CANOPUS_FW_LV_TIMER_DEL_CALLABLE: usize = canopus_thumb_callable(0xc59
 // watchface_manager_delete_watchface: restricted - not exported until context/ownership approved
 // watchface_reset_watchface: restricted - not exported until context/ownership approved
 // widgets_scroll: restricted - not exported until context/ownership approved
-// write: restricted - not exported until context/ownership approved
 
-
-// ---- TRIAL FALLBACK from 3.101.043 (NOT verified on 4.103.060) ----
-pub const CANOPUS_FW_BLE_ADVERTISING_START_CALLABLE: usize = canopus_thumb_callable(0xc3b118dusize);
-pub const CANOPUS_FW_BLE_SCAN_STOP_CALLABLE: usize = canopus_thumb_callable(0xc3b140dusize);
-pub const CANOPUS_FW_BT_QUEUE_EXTERNAL_CALLABLE: usize = canopus_thumb_callable(0xc7eb9cdusize);
-pub const CANOPUS_FW_BT_SAL_LE_STOP_ADVERTISING_CALLABLE: usize = canopus_thumb_callable(0xc3b125dusize);
-pub const CANOPUS_FW_FEATURE_REGISTER_FEATURE_CALLABLE: usize = canopus_thumb_callable(0xc862899usize);
-pub const CANOPUS_FW_FILES_GETFILEP_CALLABLE: usize = canopus_thumb_callable(0xc1b90ddusize);
-pub const CANOPUS_FW_FS_GETFILEP_CALLABLE: usize = canopus_thumb_callable(0xc1b9701usize);
-pub const CANOPUS_FW_FS_PUTFILEP_CALLABLE: usize = canopus_thumb_callable(0xc1b979dusize);
-pub const CANOPUS_FW_GAP_SCAN_START_IMPL_CALLABLE: usize = canopus_thumb_callable(0xc3b1375usize);
-pub const CANOPUS_FW_L2CAP_ACCEPT_HANDLER_CALLABLE: usize = canopus_thumb_callable(0xc80279dusize);
-pub const CANOPUS_FW_L2CAP_CONNECT_HANDLER_CALLABLE: usize = canopus_thumb_callable(0xc801ac5usize);
-pub const CANOPUS_FW_L2CAP_CREDIT_QUEUE_FLUSH_CALLABLE: usize = canopus_thumb_callable(0xc801c7dusize);
-pub const CANOPUS_FW_L2CAP_DISCONNECT_CHANNEL_CALLABLE: usize = canopus_thumb_callable(0xc800a95usize);
-pub const CANOPUS_FW_L2CAP_FIND_CHANNEL_CALLABLE: usize = canopus_thumb_callable(0xc8004a5usize);
-pub const CANOPUS_FW_L2CAP_FIND_LE_PSM_CALLABLE: usize = canopus_thumb_callable(0xc7ff645usize);
-pub const CANOPUS_FW_L2CAP_LE_CONNECTION_RESPONSE_CALLABLE: usize = canopus_thumb_callable(0xc8025c1usize);
-pub const CANOPUS_FW_L2CAP_REGISTER_PSM_HANDLER_CALLABLE: usize = canopus_thumb_callable(0xc800625usize);
-pub const CANOPUS_FW_L2CAP_SEND_HANDLER_CALLABLE: usize = canopus_thumb_callable(0xc801d11usize);
-pub const CANOPUS_FW_L2CAP_UNREGISTER_PSM_HANDLER_CALLABLE: usize = canopus_thumb_callable(0xc8030f1usize);
-pub const CANOPUS_FW_NXSCHED_FOREACH_CALLABLE: usize = canopus_thumb_callable(0xc205e55usize);
-pub const CANOPUS_FW_QJS_CALL_CALLABLE: usize = canopus_thumb_callable(0xc2bfcc1usize);
-pub const CANOPUS_FW_QJS_DEFINE_PROPERTY_VALUE_STR_CALLABLE: usize = canopus_thumb_callable(0xc296f15usize);
-pub const CANOPUS_FW_QJS_GET_ARRAY_BUFFER_CALLABLE: usize = canopus_thumb_callable(0xc2d362dusize);
-pub const CANOPUS_FW_QJS_GET_TYPED_ARRAY_BUFFER_CALLABLE: usize = canopus_thumb_callable(0xc2d368dusize);
-pub const CANOPUS_FW_QJS_IS_FUNCTION_CALLABLE: usize = canopus_thumb_callable(0xc27da89usize);
-pub const CANOPUS_FW_QJS_NEW_ARRAY_BUFFER_COPY_CALLABLE: usize = canopus_thumb_callable(0xc2d34c9usize);
-pub const CANOPUS_FW_QJS_NEW_C_FUNCTION2_CALLABLE: usize = canopus_thumb_callable(0xc2a83c5usize);
-pub const CANOPUS_FW_QJS_TO_CSTRING_LEN2_CALLABLE: usize = canopus_thumb_callable(0xc29460dusize);
-pub const CANOPUS_FW_UV_ASYNC_INIT_CALLABLE: usize = canopus_thumb_callable(0xc2e14e9usize);
-pub const CANOPUS_FW_UV_CLOSE_CALLABLE: usize = canopus_thumb_callable(0xc2db875usize);
-pub const CANOPUS_FW_UV_MUTEX_LOCK_CALLABLE: usize = canopus_thumb_callable(0xc2dcda9usize);
-pub const CANOPUS_FW_UV_MUTEX_UNLOCK_CALLABLE: usize = canopus_thumb_callable(0xc2dcdc5usize);
-pub const canopus_fw_bt_l2cap_owner: usize = 0x2013BDBCusize;
-pub const canopus_fw_ferry_application_vtable: usize = 0x2CDA7C80usize;
-pub const canopus_fw_ferry_framework_instance: usize = 0x2013CFE0usize;
-pub const canopus_fw_ferry_framework_vtable: usize = 0x2CDA8CD8usize;
-pub const canopus_fw_gap_client_instance: usize = 0x20126738usize;
-pub const canopus_fw_pipe_file_operations: usize = 0x2CCBE5A4usize;
-pub const canopus_fw_uv__tls_key: usize = 0x201033ACusize;
-
-// TRIAL ONLY: identity guard dropped because exact build strings are not yet recovered.
-pub fn canopus_identity_guard() -> i32 { 0 }

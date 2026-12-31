@@ -32,5 +32,6 @@
     ],
     "source": "Exact xiaomi-band-10-pro-4.103.060 image/IDB compared with xiaomi-band-10-pro-3.101.043: no unique global candidate."
   },
-  "notes": "no unique global candidate. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. Real process-lifetime ferry Framework singleton, shared by base and extended getters. Read without constructing a second framework. Framework implementation pointer at+4."
+  "notes": "no unique global candidate. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. Real process-lifetime ferry Framework singleton, shared by base and extended getters. Read without constructing a second framework. Framework implementation pointer at+4.",
+  "entry_address": "0x20108f8c"
 }

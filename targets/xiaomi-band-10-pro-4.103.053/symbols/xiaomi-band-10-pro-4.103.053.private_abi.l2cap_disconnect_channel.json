@@ -16,22 +16,25 @@
     "argument": "Constructs L2CAP Disconnect Request, sends it using descriptor connection handle and local/remote channel CID, enters disconnection timer state. Called by public disconnect handler0xC802F18 only for state8/9."
   },
   "proof": {
-    "static": "candidate",
+    "static": "recovered",
     "device": "not_probed",
     "evidence_ids": [
       "EVID-PORT-P67-4103053-001"
     ]
   },
   "policy": "restricted",
-  "status": "CANDIDATE",
+  "status": "STATIC_RECOVERED",
   "approval_state": "PENDING",
   "provenance": {
     "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
     "evidence_ids": [
-      "EVID-PORT-P67-4103053-001"
+      "EVID-PORT-P67-4103053-001",
+      "EVID-PORT-4103053-OS4-001"
     ],
     "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: no candidate from the matcher."
   },
   "calling_convention": "arm-aapcs",
-  "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target."
+  "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target.",
+  "entry_address": "0xcb74af0",
+  "callable_address": "0xcb74af1"
 }

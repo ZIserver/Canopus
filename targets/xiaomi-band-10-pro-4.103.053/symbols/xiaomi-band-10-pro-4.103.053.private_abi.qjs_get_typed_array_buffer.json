@@ -17,21 +17,24 @@
     "argument": "Direct native accessor acceptingclass21..29. Typedopaque+12=bufferobject,+16=byteoffset,+20=bytelength; derives element size table; checks buffer opaque detachedbyte+4; duplicates returnedbuffer. Older composition claimed offset unavailable, disproven by this exact accessor."
   },
   "proof": {
-    "static": "candidate",
+    "static": "recovered",
     "device": "not_probed",
     "evidence_ids": [
       "EVID-PORT-P67-4103053-001"
     ]
   },
   "policy": "restricted",
-  "status": "CANDIDATE",
+  "status": "STATIC_RECOVERED",
   "approval_state": "PENDING",
   "provenance": {
     "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
     "evidence_ids": [
-      "EVID-PORT-P67-4103053-001"
+      "EVID-PORT-P67-4103053-001",
+      "EVID-PORT-4103053-OS4-001"
     ],
     "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: no candidate from the matcher."
   },
-  "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. The ctx+40 prototype table and the 8/12 offsets are the same invariants as .155."
+  "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. The ctx+40 prototype table and the 8/12 offsets are the same invariants as .155.",
+  "entry_address": "0xc27044c",
+  "callable_address": "0xc27044d"
 }

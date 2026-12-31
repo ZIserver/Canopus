@@ -5,7 +5,7 @@
   "name": "file_write",
   "kind": "function",
   "instruction_set": "thumb",
-  "entry_address": "0xc85ecd4",
+  "entry_address": "0xcb765c8",
   "prototype": "ssize_t file_write(struct file *file, const void *bytes, size_t length)",
   "contexts": {
     "allowed": [
@@ -17,23 +17,24 @@
     "argument": "Three-argument scalar wrapper builds iovec{bytes,length},uio{&iovec,1}, then calls file_writev0xC1D2540. Raw iovec alone is not the argument shape of file_writev."
   },
   "proof": {
-    "static": "recovered",
+    "static": "candidate",
     "device": "not_probed",
     "evidence_ids": [
       "EVID-PORT-P67-4103053-001"
     ]
   },
   "policy": "restricted",
-  "status": "STATIC_RECOVERED",
+  "status": "CANDIDATE",
   "approval_state": "PENDING",
   "provenance": {
     "firmware_sha256": "b9506f022a33fc54cc62af0458ae7f130e7b84f9e800d3e41279ac5c52cffa2f",
     "evidence_ids": [
-      "EVID-PORT-P67-4103053-001"
+      "EVID-PORT-P67-4103053-001",
+      "EVID-FW-MATCH-4103053-TO-4103060-002"
     ],
     "source": "Exact xiaomi-band-10-pro-4.103.060 image/IDB compared with xiaomi-band-10-pro-3.101.043: body differs (instruction fingerprint and pseudocode)."
   },
   "calling_convention": "arm-aapcs",
   "notes": "body differs (instruction fingerprint and pseudocode). Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target.",
-  "callable_address": "0xc85ecd5"
+  "callable_address": "0xcb765c9"
 }

@@ -5,7 +5,7 @@
   "name": "qjs_get_exception",
   "kind": "function",
   "instruction_set": "thumb",
-  "entry_address": "0xc840bd8",
+  "entry_address": "0xc21a388",
   "prototype": "JSValue qjs_get_exception(JSContext *ctx)",
   "calling_convention": "arm-aapcs",
   "contexts": {
@@ -30,10 +30,11 @@
   "provenance": {
     "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
     "evidence_ids": [
-      "EVID-PORT-P67-4103053-001"
+      "EVID-PORT-P67-4103053-001",
+      "EVID-PORT-4103053-OS4-001"
     ],
     "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: identical pseudocode but no caller or positional support."
   },
   "notes": "identical pseudocode but no caller or positional support. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. Aligned by the order+size+body method against .155 and then confirmed by the exception-slot invariant; it also sits immediately after the internal __JS_FreeValue, as in source order.",
-  "callable_address": "0xc840bd9"
+  "callable_address": "0xc21a389"
 }

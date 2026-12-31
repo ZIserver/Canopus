@@ -17,21 +17,24 @@
     "argument": "This is the scan-start producer and it fixes the two block sizes: the parameter block is 8 bytes (4-byte word plus one flag byte) and the second block is 20 bytes of which 16 are consumed."
   },
   "proof": {
-    "static": "candidate",
+    "static": "recovered",
     "device": "not_probed",
     "evidence_ids": [
       "EVID-PORT-P67-4103053-001"
     ]
   },
   "policy": "restricted",
-  "status": "CANDIDATE",
+  "status": "STATIC_RECOVERED",
   "approval_state": "PENDING",
   "provenance": {
     "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
     "evidence_ids": [
-      "EVID-PORT-P67-4103053-001"
+      "EVID-PORT-P67-4103053-001",
+      "EVID-PORT-4103053-OS4-001"
     ],
     "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: no candidate from the matcher."
   },
-  "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. This is the scan-start producer and it fixes the two block sizes: the parameter block is 8 bytes (4-byte word plus one flag byte) and the second block is 20 bytes of which 16 are consumed."
+  "notes": "no candidate from the matcher. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. This is the scan-start producer and it fixes the two block sizes: the parameter block is 8 bytes (4-byte word plus one flag byte) and the second block is 20 bytes of which 16 are consumed.",
+  "entry_address": "0xc3506b8",
+  "callable_address": "0xc3506b9"
 }

@@ -5,7 +5,7 @@
   "name": "qjs_new_string_len",
   "kind": "function",
   "instruction_set": "thumb",
-  "entry_address": "0xc1aa764",
+  "entry_address": "0xc2310e4",
   "prototype": "uint64_t qjs_new_string_len(void *ctx,const uint8_t *bytes,size_t length)",
   "calling_convention": "arm-aapcs",
   "contexts": {
@@ -30,10 +30,11 @@
   "provenance": {
     "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
     "evidence_ids": [
-      "EVID-PORT-P67-4103053-001"
+      "EVID-PORT-P67-4103053-001",
+      "EVID-PORT-4103053-OS4-001"
     ],
     "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: body differs (instruction fingerprint and pseudocode)."
   },
   "notes": "body differs (instruction fingerprint and pseudocode). Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. The ctx+40 prototype table and the 8/12 offsets are the same invariants as .155.",
-  "callable_address": "0xc1aa765"
+  "callable_address": "0xc2310e5"
 }

@@ -28,7 +28,7 @@ revision = 1
 # 0x3C000000. Exact symbol/callable records are still required for every hit.
 # No PSRAM data alias, SRAM dependency or generic RAM range is authorized.
 firmware_address_ranges = [
-  { base = 0x0C000000, size = 0x00E12FBC },
+  { base = 0x0C000000, size = 0x00E50000 },
   { base = 0x1C000000, size = 0x00080500 },
 ]
 

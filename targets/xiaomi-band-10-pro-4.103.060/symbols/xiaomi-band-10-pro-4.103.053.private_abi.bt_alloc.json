@@ -5,7 +5,7 @@
   "name": "bt_alloc",
   "kind": "function",
   "instruction_set": "thumb",
-  "entry_address": "0xc2799f4",
+  "entry_address": "0xc9c5644",
   "prototype": "void *(uint32_t)",
   "calling_convention": "arm-aapcs",
   "contexts": {
@@ -26,11 +26,12 @@
   "provenance": {
     "firmware_sha256": "b9506f022a33fc54cc62af0458ae7f130e7b84f9e800d3e41279ac5c52cffa2f",
     "evidence_ids": [
-      "EVID-PORT-P67-4103053-001"
+      "EVID-PORT-P67-4103053-001",
+      "EVID-FW-MATCH-4103053-TO-4103060-002"
     ],
     "source": "Exact xiaomi-band-10-pro-4.103.060 image/IDB compared with xiaomi-band-10-pro-3.101.043: identical pseudocode but no caller or positional support."
   },
   "approval_state": "PENDING",
   "notes": "identical pseudocode but no caller or positional support. Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. Exact 3.101.043 Bluetooth allocator wrapper; paired with bt_free at sub_C840C60. Address refreshed by trusted-036 caller-neighborhood ensemble v2; semantic policy retained from the curated 043 record. Address refreshed by trusted-036 caller-neighborhood ensemble v2; semantic policy retained from the curated 043 record.",
-  "callable_address": "0xc2799f5"
+  "callable_address": "0xc9c5645"
 }

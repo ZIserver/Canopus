@@ -4,7 +4,7 @@
  * firmware : 4.103.060 (CONBINE_LTALM078_T4.103.060)
  * sha256   : b9506f022a33fc54cc62af0458ae7f130e7b84f9e800d3e41279ac5c52cffa2f
  * revision : 1
- * input_digest: d97a7074d051ac03
+ * input_digest: 9681f03e63519af2
  */
 #ifndef CANOPUS_VENEER_XIAOMI_BAND_10_PRO_4_103_060_H
 #define CANOPUS_VENEER_XIAOMI_BAND_10_PRO_4_103_060_H
@@ -191,9 +191,28 @@ static inline int canopus_str_neq(const char *a, const char *b)
     return *a != *b;
 }
 
-/* identity strings not present in this pack; guard unavailable */
+static inline int canopus_identity_guard(void)
+{
+    const char *const expect_version = "4.103.060";
+    const char *const expect_build = "CONBINE_LTALM078_T4.103.060";
+    const char *const actual_version = (const char *)(uintptr_t)0xce34cc1;
+    const char *const actual_build = (const char *)(uintptr_t)0xce34d5f;
+    if (canopus_str_neq(actual_version, expect_version)) return -1;
+    if (canopus_str_neq(actual_build, expect_build)) return -1;
+    return 0;
+}
 
 /* ---- typed veneers ---- */
+typedef int (*canopus_fw_close_fn)(int);
+static inline int canopus_fw_close(int a0) {
+    return ((canopus_fw_close_fn)(uintptr_t)0xc9a90c5)(a0);
+}
+
+typedef int32_t (*canopus_fw_write_fn)(int, const void *, uint32_t);
+static inline int32_t canopus_fw_write(int a0, const void * a1, uint32_t a2) {
+    return ((canopus_fw_write_fn)(uintptr_t)0xc13fc15)(a0, a1, a2);
+}
+
 /* ---- excluded symbols ----
  * FeatureManagerQjs_createFeature: restricted - not exported until context/ownership approved
  * FeatureManagerQjs_createJsInstance: restricted - not exported until context/ownership approved
@@ -267,7 +286,6 @@ static inline int canopus_str_neq(const char *a, const char *b)
  * calendar_snapshot: restricted - not exported until context/ownership approved
  * calendar_text_color: restricted - not exported until context/ownership approved
  * clock_gettime: restricted - not exported until context/ownership approved
- * close: restricted - not exported until context/ownership approved
  * closedir: restricted - not exported until context/ownership approved
  * coc_event_dispatch: restricted - not exported until context/ownership approved
  * control_center_scroll: restricted - not exported until context/ownership approved
@@ -576,17 +594,7 @@ static inline int canopus_str_neq(const char *a, const char *b)
  * watchface_manager_delete_watchface: restricted - not exported until context/ownership approved
  * watchface_reset_watchface: restricted - not exported until context/ownership approved
  * widgets_scroll: restricted - not exported until context/ownership approved
- * write: restricted - not exported until context/ownership approved
  */
 
 
 #endif /* CANOPUS_VENEER_XIAOMI_BAND_10_PRO_4_103_060_H */
-
-/* TRIAL FALLBACK from 3.101.043: identity guard disabled for forced-candidate build */
-static inline int canopus_identity_guard(void) { return 0; }
-
-typedef int32_t (*canopus_fw_write_fn)(int, const void *, uint32_t);
-static inline int32_t canopus_fw_write(int a0, const void * a1, uint32_t a2) { return ((canopus_fw_write_fn)(uintptr_t)0xc13fc15)(a0, a1, a2); }
-
-typedef int (*canopus_fw_close_fn)(int);
-static inline int canopus_fw_close(int a0) { return ((canopus_fw_close_fn)(uintptr_t)0xc9a90c5)(a0); }

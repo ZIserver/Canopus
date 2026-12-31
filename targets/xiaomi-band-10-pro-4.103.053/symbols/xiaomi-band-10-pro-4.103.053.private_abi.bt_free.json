@@ -5,7 +5,7 @@
   "name": "bt_free",
   "kind": "function",
   "instruction_set": "thumb",
-  "entry_address": "0xca2d00c",
+  "entry_address": "0xc271450",
   "prototype": "int(void *)",
   "calling_convention": "arm-aapcs",
   "contexts": {
@@ -15,22 +15,23 @@
     "blocking": false
   },
   "proof": {
-    "static": "recovered",
+    "static": "candidate",
     "device": "not_probed",
     "evidence_ids": [
       "EVID-PORT-P67-4103053-001"
     ]
   },
   "policy": "restricted",
-  "status": "STATIC_RECOVERED",
+  "status": "CANDIDATE",
   "provenance": {
     "firmware_sha256": "808c3c53f773611509011157305f69b183ef93986babdd007a36623008ca13b1",
     "evidence_ids": [
-      "EVID-PORT-P67-4103053-001"
+      "EVID-PORT-P67-4103053-001",
+      "EVID-PORT-4103053-OS4-001"
     ],
     "source": "Exact xiaomi-band-10-pro-4.103.053 image/IDB compared with xiaomi-band-10-pro-3.101.043: body differs (instruction fingerprint and pseudocode)."
   },
   "approval_state": "PENDING",
   "notes": "body differs (instruction fingerprint and pseudocode). Source semantic status was STATIC_RECOVERED; matching does not upgrade an uncertain source name/prototype. ABI and ownership follow the source record only within the audited port scope. Physical device validation pending; no approval carries over from the source target. Exact 3.101.043 Bluetooth-specific paired free wrapper. The former sub_C42F0C0 candidate is a memset-like wrapper and would corrupt memory when called as free. Address refreshed by trusted-036 caller-neighborhood ensemble v2; semantic policy retained from the curated 043 record. Address refreshed by trusted-036 caller-neighborhood ensemble v2; semantic policy retained from the curated 043 record.",
-  "callable_address": "0xca2d00d"
+  "callable_address": "0xc271451"
 }
