@@ -4,7 +4,7 @@
 // firmware : 4.103.060 (CONBINE_LTALM078_T4.103.060)
 // sha256   : b9506f022a33fc54cc62af0458ae7f130e7b84f9e800d3e41279ac5c52cffa2f
 // revision : 1
-// input_digest: 554c5406d57764f6
+// input_digest: 2104f9f36d0f51f2
 //
 // All firmware calls are `unsafe`; safe wrappers exist only
 // where the ABI and ownership have been proven (architecture §12.1).
@@ -479,11 +479,11 @@ pub const CANOPUS_FW_FEATURE_REGISTER_FEATURE_CALLABLE: usize = canopus_thumb_ca
 /// Recovered global `ferry_application_vtable` at 0x2cdb9388.
 pub const canopus_fw_ferry_application_vtable: usize = 0x2cdb9388usize;
 
-/// Recovered global `ferry_framework_instance` at 0x20108f8c.
-pub const canopus_fw_ferry_framework_instance: usize = 0x20108f8cusize;
+/// Recovered global `ferry_framework_instance` at 0x2010a780.
+pub const canopus_fw_ferry_framework_instance: usize = 0x2010a780usize;
 
-/// Recovered global `ferry_framework_vtable` at 0x2cda8cd8.
-pub const canopus_fw_ferry_framework_vtable: usize = 0x2cda8cd8usize;
+/// Recovered global `ferry_framework_vtable` at 0x2cdbf74c.
+pub const canopus_fw_ferry_framework_vtable: usize = 0x2cdbf74cusize;
 
 /// Recovered `files_getfilep` at 0xca12754. Thumb callable address 0xca12755.
 pub const CANOPUS_FW_FILES_GETFILEP_CALLABLE: usize = canopus_thumb_callable(0xca12755usize);

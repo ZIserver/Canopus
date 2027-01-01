@@ -700,18 +700,18 @@ pub const RECORDS: &[TargetPrivateSymbolRecord] = &[
     TargetPrivateSymbolRecord {
         name: "ferry_framework_instance",
         kind: "global",
-        entry: 0x20108f8cusize,
-        callable: 0x20108f8cusize,
-        status: "CANDIDATE",
+        entry: 0x2010a780usize,
+        callable: 0x2010a780usize,
+        status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "void *ferry_framework_instance",
     },
     TargetPrivateSymbolRecord {
         name: "ferry_framework_vtable",
         kind: "global",
-        entry: 0x2cda8cd8usize,
-        callable: 0x2cda8cd8usize,
-        status: "CANDIDATE",
+        entry: 0x2cdbf74cusize,
+        callable: 0x2cdbf74cusize,
+        status: "STATIC_RECOVERED",
         policy: "restricted",
         prototype: "const void *ferry_framework_vtable[13]",
     },
@@ -1882,8 +1882,8 @@ pub const CALENDAR_TEXT_COLOR_CALLABLE: usize = 0xc595c21usize;
 pub const FEATURE_REGISTER_FEATURE_ENTRY: usize = 0xc3a126cusize;
 pub const FEATURE_REGISTER_FEATURE_CALLABLE: usize = 0xc3a126dusize;
 pub const FERRY_APPLICATION_VTABLE_ENTRY: usize = 0x2cdb9388usize;
-pub const FERRY_FRAMEWORK_INSTANCE_ENTRY: usize = 0x20108f8cusize;
-pub const FERRY_FRAMEWORK_VTABLE_ENTRY: usize = 0x2cda8cd8usize;
+pub const FERRY_FRAMEWORK_INSTANCE_ENTRY: usize = 0x2010a780usize;
+pub const FERRY_FRAMEWORK_VTABLE_ENTRY: usize = 0x2cdbf74cusize;
 pub const FILE_CLOSE_ENTRY: usize = 0xca29d50usize;
 pub const FILE_CLOSE_CALLABLE: usize = 0xca29d51usize;
 pub const FILE_DUP3_ENTRY: usize = 0xca29e0cusize;
